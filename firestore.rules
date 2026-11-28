@@ -142,21 +142,20 @@ service cloud.firestore {
       let rateLimitPath = /databases/$(database)/documents/queueReportRateLimits/$(request.auth.uid)/restaurants/$(restaurantId);
       return signedIn()
         && request.resource.data.keys().hasOnly([
-          'restaurantId', 'userId', 'estimatedPeople', 'waitMinutes', 'createdAt'
+          'restaurantId', 'userId', 'queueLine', 'currentTicketNumber', 'ticketNumber', 'createdAt'
         ])
         && request.resource.data.userId == request.auth.uid
         && restaurantId is string
+        && request.resource.data.queueLine is string
+        && request.resource.data.queueLine.size() >= 1
+        && request.resource.data.queueLine.size() <= 24
         && request.resource.data.createdAt == request.time
-        && (request.resource.data.estimatedPeople is int
-          || request.resource.data.waitMinutes is int)
-        && (request.resource.data.estimatedPeople == null
-          || (request.resource.data.estimatedPeople is int
-            && request.resource.data.estimatedPeople >= 0
-            && request.resource.data.estimatedPeople <= 10000))
-        && (request.resource.data.waitMinutes == null
-          || (request.resource.data.waitMinutes is int
-            && request.resource.data.waitMinutes >= 0
-            && request.resource.data.waitMinutes <= 10000))
+        && request.resource.data.currentTicketNumber is int
+        && request.resource.data.currentTicketNumber >= 0
+        && request.resource.data.currentTicketNumber <= 10000
+        && request.resource.data.ticketNumber is int
+        && request.resource.data.ticketNumber >= 1
+        && request.resource.data.ticketNumber <= 10000
         && existsAfter(rateLimitPath)
         && getAfter(rateLimitPath).data.reportId == reportId
         && getAfter(rateLimitPath).data.lastReportedAt == request.time;

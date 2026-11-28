@@ -20,7 +20,7 @@ Only active restaurants in `partnerRestaurants` can use the official queue. Crea
 
 ## Queue reports
 
-Signed-in customers can submit text-only people-in-line and wait-time estimates for any restaurant while within 250 meters. A user can submit one report per restaurant every 15 minutes. Reports are stored in `queueReports`, labeled as customer-submitted, and include a relative timestamp; reports older than two hours are marked as old. Location is checked on-device and is not stored with the report.
+Signed-in customers can submit queue-line ticket updates for any restaurant while within 250 meters: the queue-line label (for example, A or B), the number currently being served, and their own ticket number. A user can submit one report per restaurant every 15 minutes. Reports are stored in `queueReports`, labeled as customer-submitted, and include a relative timestamp. The app estimates tickets ahead from the latest report and estimates waiting time only when two recent reports for the same line show ticket progress. Location is checked on-device and is not stored with the report.
 
 Official queue state is stored in `queues`, and tickets in `tickets`. The queue's `waitingNumbers` field lets customers see their position without reading other customers' ticket documents. Existing clinic documents and tickets are not deleted or migrated.
 

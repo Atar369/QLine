@@ -45,9 +45,10 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import java.util.Locale
 import java.util.UUID
 
-private const val MAX_REPORT_ESTIMATE = 10_000L
+private const val MAX_TICKET_NUMBER = 10_000L
 private const val MAX_LOCATION_AGE_MILLIS = 2 * 60 * 1000L
 
 private class QueueReportCooldownException(val minutesRemaining: Long) : Exception()
@@ -61,8 +62,9 @@ fun QueueReportsPanel(restaurant: Restaurant) {
         }
     }
     var reportLoadError by remember(restaurant.id) { mutableStateOf<String?>(null) }
-    var peopleEstimate by remember(restaurant.id) { mutableStateOf("") }
-    var waitEstimate by remember(restaurant.id) { mutableStateOf("") }
+    var queueLine by remember(restaurant.id) { mutableStateOf("") }
+    var currentTicketNumber by remember(restaurant.id) { mutableStateOf("") }
+    var ticketNumber by remember(restaurant.id) { mutableStateOf("") }
     var uploadBusy by remember(restaurant.id) { mutableStateOf(false) }
     var message by remember(restaurant.id) { mutableStateOf<String?>(null) }
     val reportHeaderRequester = remember(restaurant.id) { BringIntoViewRequester() }
@@ -85,8 +87,9 @@ fun QueueReportsPanel(restaurant: Restaurant) {
         val report = QueueReport(
             restaurantId = restaurant.id,
             userId = uid,
-            estimatedPeople = peopleEstimate.toLongOrNull(),
-            waitMinutes = waitEstimate.toLongOrNull()
+            queueLine = queueLine.trim().uppercase(Locale.ROOT),
+            currentTicketNumber = currentTicketNumber.toLongOrNull(),
+            ticketNumber = ticketNumber.toLongOrNull()
         )
 
         firestore.runTransaction { transaction ->
@@ -117,8 +120,9 @@ fun QueueReportsPanel(restaurant: Restaurant) {
             true
         }.addOnSuccessListener {
             uploadBusy = false
-            peopleEstimate = ""
-            waitEstimate = ""
+            queueLine = ""
+            currentTicketNumber = ""
+            ticketNumber = ""
             message = "Queue report shared."
         }.addOnFailureListener { exception ->
             uploadBusy = false
@@ -217,7 +221,7 @@ fun QueueReportsPanel(restaurant: Restaurant) {
         val registration = FirebaseFirestore.getInstance().collection("queueReports")
             .whereEqualTo("restaurantId", restaurant.id)
             .orderBy("createdAt", Query.Direction.DESCENDING)
-            .limit(5)
+            .limit(30)
             .addSnapshotListener { snapshot, exception ->
                 if (exception != null) {
                     reportLoadError = "Could not load queue reports: ${exception.localizedMessage ?: "try again."}"
@@ -225,7 +229,11 @@ fun QueueReportsPanel(restaurant: Restaurant) {
                     reportLoadError = null
                     val realReports = snapshot?.documents?.mapNotNull {
                         it.toObject(QueueReport::class.java)
-                    }.orEmpty()
+                    }.orEmpty().filter {
+                        it.queueLine.isNotBlank() &&
+                            it.currentTicketNumber != null &&
+                            it.ticketNumber != null
+                    }
                     reports.clear()
                     if (realReports.isNotEmpty()) {
                         reports.addAll(realReports)
@@ -244,9 +252,9 @@ fun QueueReportsPanel(restaurant: Restaurant) {
                 !restaurant.requiresOnSiteReport ->
                     "Try a report from anywhere. Reports for this demo restaurant are shared live with all signed-in users."
                 restaurant.isPartner ->
-                    "The live queue is managed by this partner. Share an on-site estimate for extra context."
+                    "The live queue is managed by this partner. Share on-site ticket progress for extra context."
                 else ->
-                    "Reports are customer-submitted estimates, not an official queue. You must be near the restaurant to report."
+                    "Reports are customer-submitted ticket updates, not an official queue. You must be near the restaurant to report."
             },
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -260,20 +268,27 @@ fun QueueReportsPanel(restaurant: Restaurant) {
                 color = MaterialTheme.colorScheme.primary)
             Text(restaurant.name, style = MaterialTheme.typography.titleLarge)
         }
+        OutlinedTextField(
+            value = queueLine,
+            onValueChange = { queueLine = it.take(24) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Queue line (e.g. A)") },
+            singleLine = true
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(
-                value = peopleEstimate,
-                onValueChange = { peopleEstimate = it.filter(Char::isDigit).take(5) },
+                value = currentTicketNumber,
+                onValueChange = { currentTicketNumber = it.filter(Char::isDigit).take(5) },
                 modifier = Modifier.weight(1f),
-                label = { Text("People in line") },
+                label = { Text("Now serving") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
             )
             OutlinedTextField(
-                value = waitEstimate,
-                onValueChange = { waitEstimate = it.filter(Char::isDigit).take(5) },
+                value = ticketNumber,
+                onValueChange = { ticketNumber = it.filter(Char::isDigit).take(5) },
                 modifier = Modifier.weight(1f),
-                label = { Text("Wait (minutes)") },
+                label = { Text("Your ticket") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
             )
@@ -281,13 +296,15 @@ fun QueueReportsPanel(restaurant: Restaurant) {
         Button(
             onClick = {
                 val uid = FirebaseAuth.getInstance().currentUser?.uid
+                val currentNumber = currentTicketNumber.toLongOrNull()
+                val ownNumber = ticketNumber.toLongOrNull()
                 when {
                     uid == null -> message = "Sign in before sharing a queue report."
-                    peopleEstimate.isBlank() && waitEstimate.isBlank() ->
-                        message = "Enter the people in line, the wait estimate, or both."
-                    (peopleEstimate.toLongOrNull() ?: 0L) > MAX_REPORT_ESTIMATE ||
-                        (waitEstimate.toLongOrNull() ?: 0L) > MAX_REPORT_ESTIMATE ->
-                        message = "Estimates must be 10,000 or less."
+                    queueLine.isBlank() -> message = "Enter the queue line, such as A or B."
+                    currentNumber == null || ownNumber == null ->
+                        message = "Enter both the number now being served and your ticket number."
+                    currentNumber > MAX_TICKET_NUMBER || ownNumber !in 1L..MAX_TICKET_NUMBER ->
+                        message = "Ticket numbers must be 10,000 or less, and your ticket must be at least 1."
                     else -> {
                         uploadBusy = true
                         message = null
@@ -324,9 +341,9 @@ fun QueueReportsPanel(restaurant: Restaurant) {
         }
         Text(
             if (restaurant.requiresOnSiteReport) {
-                "Text-only reports require location within 250 m. One report per restaurant every 15 minutes."
+                "Reports require location within 250 m. Share the same queue-line label as other customers. One report per restaurant every 15 minutes."
             } else {
-                "No location check for this demo restaurant. One report per restaurant every 15 minutes."
+                "No location check for this demo restaurant. Wait estimates need two recent reports on the same queue line."
             },
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
@@ -336,32 +353,47 @@ fun QueueReportsPanel(restaurant: Restaurant) {
         if (reports.isEmpty() && reportLoadError == null) {
             Text("No customer reports yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        val latestReport = reports.firstOrNull()
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-            shape = RoundedCornerShape(18.dp)
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically
+        val estimates = estimateQueueWaits(reports)
+        if (estimates.isEmpty()) {
+            Text("No recent queue reports to estimate from.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        estimates.forEach { estimate ->
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                shape = RoundedCornerShape(18.dp)
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text("PEOPLE AHEAD", style = MaterialTheme.typography.labelSmall)
-                    Text(
-                        latestReport?.estimatedPeople?.toString() ?: "—",
-                        style = MaterialTheme.typography.displayMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
-                Column(Modifier.weight(1f)) {
-                    Text("EXPECTED WAIT", style = MaterialTheme.typography.labelSmall)
-                    Text(
-                        latestReport?.waitMinutes?.let { "~$it min" } ?: "—",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Text("Community estimate", style = MaterialTheme.typography.bodySmall)
+                Row(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "LINE ${estimate.queueLine} · TICKETS AHEAD",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                        Text(
+                            estimate.ticketsAhead.toString(),
+                            style = MaterialTheme.typography.displayMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("EXPECTED WAIT", style = MaterialTheme.typography.labelSmall)
+                        Text(
+                            estimate.waitMinutes?.let { "~$it min" } ?: "—",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            if (estimate.waitMinutes == null) {
+                                "Need another report showing progress"
+                            } else {
+                                "Estimated from ticket progress"
+                            },
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
             }
         }
@@ -373,26 +405,25 @@ fun QueueReportsPanel(restaurant: Restaurant) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        report.createdAt?.let { timestamp ->
-                            val relativeTime = DateUtils.getRelativeTimeSpanString(
-                                timestamp.toDate().time,
-                                System.currentTimeMillis(),
-                                DateUtils.MINUTE_IN_MILLIS
-                            )
-                            "Sent $relativeTime"
-                        } ?: "Just sent",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text(
-                        listOfNotNull(
-                            report.estimatedPeople?.let { "$it ahead" },
-                            report.waitMinutes?.let { "$it min" }
-                        ).joinToString(" · "),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    Column {
+                        Text(
+                            report.createdAt?.let { timestamp ->
+                                val relativeTime = DateUtils.getRelativeTimeSpanString(
+                                    timestamp.toDate().time,
+                                    System.currentTimeMillis(),
+                                    DateUtils.MINUTE_IN_MILLIS
+                                )
+                                "Sent $relativeTime"
+                            } ?: "Just sent",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "Line ${report.queueLine} · Now serving #${report.currentTicketNumber} · Your ticket #${report.ticketNumber}",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
             }
         }
