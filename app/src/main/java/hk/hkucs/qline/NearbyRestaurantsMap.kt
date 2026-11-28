@@ -59,6 +59,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
@@ -100,6 +101,7 @@ fun NearbyRestaurantsMap(
     onMapTouchChanged: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
+    val onMapTouchChangedState = rememberUpdatedState(onMapTouchChanged)
     val availablePartners = partners.toMap()
     val apiKey = remember(context) {
         context.packageManager.getApplicationInfo(
@@ -157,7 +159,7 @@ fun NearbyRestaurantsMap(
             return
         }
         val locationManager = context.getSystemService(LocationManager::class.java)
-        val locationEnabled = locationManager?.isLocationEnabled == true
+        val locationEnabled = locationManager?.let(LocationManagerCompat::isLocationEnabled) == true
         if (!locationEnabled) {
             locationMessage = "Device location is turned off. Turn it on or move the map manually."
             locationSettingsNeeded = true
@@ -326,13 +328,13 @@ fun NearbyRestaurantsMap(
                         .pointerInput(Unit) {
                             awaitEachGesture {
                                 awaitFirstDown(requireUnconsumed = false)
-                                currentOnMapTouchChanged(true)
+                                onMapTouchChangedState.value(true)
                                 try {
                                     do {
                                         val event = awaitPointerEvent()
                                     } while (event.changes.any { it.pressed })
                                 } finally {
-                                    currentOnMapTouchChanged(false)
+                                    onMapTouchChangedState.value(false)
                                 }
                             }
                         },
