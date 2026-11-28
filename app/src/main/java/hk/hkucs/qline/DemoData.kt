@@ -68,19 +68,25 @@ object DemoData {
             restaurants.none { it.id == restaurantId }
         ) return emptyList()
         val now = System.currentTimeMillis()
-        val estimates = when (restaurantId) {
-            "demo-tim-ho-wan" -> listOf(8L to 20L, 5L to 12L, 11L to 25L)
-            "demo-sing-heung-yuen" -> listOf(6L to 15L, 3L to 8L, 9L to 18L)
-            "demo-tasty-noodle" -> listOf(12L to 30L, 7L to 18L, 4L to 10L)
-            else -> listOf(9L to 22L, 6L to 14L, 14L to 35L)
+        val currentTickets = when (restaurantId) {
+            "demo-tim-ho-wan" -> listOf(42L, 38L, 31L)
+            "demo-sing-heung-yuen" -> listOf(17L, 15L, 10L)
+            "demo-tasty-noodle" -> listOf(30L, 26L, 19L)
+            else -> listOf(11L, 8L, 2L)
         }
         val agesMinutes = listOf(8L, 42L, 96L)
-        return estimates.zip(agesMinutes).map { (estimate, ageMinutes) ->
+        return currentTickets.zip(agesMinutes).map { (currentTicket, ageMinutes) ->
             QueueReport(
                 restaurantId = restaurantId,
                 userId = "demo",
-                estimatedPeople = estimate.first,
-                waitMinutes = estimate.second,
+                queueLine = "A",
+                currentTicketNumber = currentTicket,
+                ticketNumber = when (restaurantId) {
+                    "demo-tim-ho-wan" -> 50L
+                    "demo-sing-heung-yuen" -> 22L
+                    "demo-tasty-noodle" -> 39L
+                    else -> 21L
+                },
                 createdAt = Timestamp(Date(now - ageMinutes * 60_000L))
             )
         }
