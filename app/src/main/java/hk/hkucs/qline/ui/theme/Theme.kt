@@ -14,19 +14,24 @@ import androidx.compose.ui.graphics.Color
 
 private val DarkColorScheme = darkColorScheme(
     primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+    secondary = Pink80,
+    tertiary = PurpleGrey80,
+    background = Color(0xFF211F1B),
+    surface = Color(0xFF2C2924),
+    onPrimary = Color(0xFF173B2C),
+    onBackground = Color(0xFFF7F1E8),
+    onSurface = Color(0xFFF7F1E8)
 )
 
 private val LightColorScheme = lightColorScheme(
     primary = Purple40,
     secondary = PurpleGrey40,
     tertiary = Pink40,
-    background = Color(0xFFF4F7F9),
-    surface = Color.White,
+    background = Color(0xFFF7F3EC),
+    surface = Color(0xFFFFFCF7),
     onPrimary = Color.White,
-    onBackground = Color(0xFF163149),
-    onSurface = Color(0xFF163149)
+    onBackground = Color(0xFF292C27),
+    onSurface = Color(0xFF292C27)
 )
 
 @Composable
