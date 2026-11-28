@@ -4,6 +4,8 @@ import com.google.firebase.Timestamp
 import java.util.Date
 
 object DemoData {
+    const val REPORT_DEMO_RESTAURANT_ID = "demo-report-kitchen"
+
     val restaurants = listOf(
         Restaurant(
             id = "demo-tim-ho-wan",
@@ -48,11 +50,23 @@ object DemoData {
             isPartner = false,
             rating = 4.5,
             ratingCount = 618
+        ),
+        Restaurant(
+            id = REPORT_DEMO_RESTAURANT_ID,
+            name = "QLine Demo Kitchen",
+            cuisine = "Community report demo",
+            address = "Demo restaurant · reports shared with all users",
+            latitude = 22.3193,
+            longitude = 114.1694,
+            isPartner = false,
+            requiresOnSiteReport = false
         )
     )
 
     fun reportsFor(restaurantId: String): List<QueueReport> {
-        if (restaurants.none { it.id == restaurantId }) return emptyList()
+        if (restaurantId == REPORT_DEMO_RESTAURANT_ID ||
+            restaurants.none { it.id == restaurantId }
+        ) return emptyList()
         val now = System.currentTimeMillis()
         val estimates = when (restaurantId) {
             "demo-tim-ho-wan" -> listOf(8L to 20L, 5L to 12L, 11L to 25L)

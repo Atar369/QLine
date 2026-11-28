@@ -406,7 +406,13 @@ fun NearbyRestaurantsMap(
                             onClick = { onRestaurantSelected(restaurant) },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(if (restaurant.isPartner) "View live queue" else "View community reports")
+                            Text(
+                                when {
+                                    restaurant.isPartner -> "View live queue"
+                                    restaurant.id == DemoData.REPORT_DEMO_RESTAURANT_ID -> "Try a shared demo report"
+                                    else -> "View community reports"
+                                }
+                            )
                         }
                     }
                 }
