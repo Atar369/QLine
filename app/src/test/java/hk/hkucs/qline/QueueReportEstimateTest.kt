@@ -10,6 +10,55 @@ class QueueReportEstimateTest {
     private val now = 1_000_000_000L
 
     @Test
+    fun rejectsCurrentTicketNumberAfterUsersTicket() {
+        assertEquals(false, hasValidQueueReportNumbers(currentTicketNumber = 41, ticketNumber = 40))
+    }
+
+    @Test
+    fun acceptsCurrentTicketAtOrBeforeUsersTicketWithinSupportedRange() {
+        assertEquals(true, hasValidQueueReportNumbers(currentTicketNumber = 40, ticketNumber = 40))
+        assertEquals(true, hasValidQueueReportNumbers(currentTicketNumber = 39, ticketNumber = 40))
+        assertEquals(false, hasValidQueueReportNumbers(currentTicketNumber = 10_001, ticketNumber = 10_001))
+    }
+
+    @Test
+    fun requiresResetConfirmationWhenServingNumberRegressesOnSameLine() {
+        val reports = listOf(
+            report(line = "A", current = 30, ticket = 40, minutesAgo = 10, user = "reporter"),
+            report(line = "B", current = 30, ticket = 50, minutesAgo = 5, user = "reporter")
+        )
+
+        assertEquals(true, queueReportRequiresReset(reports, "reporter", "a", 29, 40))
+        assertEquals(false, queueReportRequiresReset(reports, "reporter", "A", 30, 40))
+        assertEquals(false, queueReportRequiresReset(reports, "reporter", "B", 31, 50))
+    }
+
+    @Test
+    fun requiresResetConfirmationWhenSameUserReportsLowerTicketNumber() {
+        val reports = listOf(
+            report(line = "A", current = 20, ticket = 40, minutesAgo = 10, user = "reporter")
+        )
+
+        assertEquals(true, queueReportRequiresReset(reports, "reporter", "A", 21, 35))
+        assertEquals(false, queueReportRequiresReset(reports, "another-user", "A", 21, 35))
+    }
+
+    @Test
+    fun resetReportStartsFreshWaitEstimateBaseline() {
+        val estimate = estimateQueueWait(
+            listOf(
+                report(line = "A", current = 3, ticket = 15, minutesAgo = 30),
+                report(line = "A", current = 8, ticket = 15, minutesAgo = 10)
+                    .copy(isQueueReset = true)
+            ),
+            now
+        )
+
+        assertEquals(6L, estimate?.ticketsAhead)
+        assertNull(estimate?.waitMinutes)
+    }
+
+    @Test
     fun estimatesWaitFromProgressOnTheSameQueueLine() {
         val estimates = estimateQueueWaits(
             listOf(
@@ -69,9 +118,11 @@ class QueueReportEstimateTest {
         line: String,
         current: Long,
         ticket: Long,
-        minutesAgo: Long
+        minutesAgo: Long,
+        user: String = ""
     ) = QueueReport(
         queueLine = line,
+        userId = user,
         currentTicketNumber = current,
         ticketNumber = ticket,
         createdAt = Timestamp(Date(now - minutesAgo * 60_000L))
