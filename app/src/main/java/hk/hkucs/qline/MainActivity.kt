@@ -188,6 +188,8 @@ private fun QueueHome(email: String?, uid: String, auth: FirebaseAuth) {
     val staffRestaurants = remember(uid) { mutableStateMapOf<String, Restaurant>() }
     var selectedRestaurantId by remember(uid) { mutableStateOf<String?>(null) }
     var selectedCustomerRestaurant by remember(uid) { mutableStateOf<Restaurant?>(null) }
+    var mapTouchActive by remember(uid) { mutableStateOf(false) }
+    val pageScrollState = rememberScrollState()
 
     DisposableEffect(uid) {
         val registration = db.collection("staffMemberships").document(uid)
@@ -266,7 +268,8 @@ private fun QueueHome(email: String?, uid: String, auth: FirebaseAuth) {
         }
     ) { padding ->
         Column(
-            Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState())
+            Modifier.padding(padding).fillMaxSize()
+                .verticalScroll(pageScrollState, enabled = !mapTouchActive)
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
@@ -300,7 +303,11 @@ private fun QueueHome(email: String?, uid: String, auth: FirebaseAuth) {
             } else {
                 CustomerWelcome()
                 partnerError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                NearbyRestaurantsMap(partners) { selectedCustomerRestaurant = it }
+                NearbyRestaurantsMap(
+                    partners = partners,
+                    onRestaurantSelected = { selectedCustomerRestaurant = it },
+                    onMapTouchChanged = { mapTouchActive = it }
+                )
                 selectedCustomerRestaurant?.let { restaurant ->
                     RestaurantDetails(restaurant) {
                         if (restaurant.isPartner) CustomerPanel(restaurant)
