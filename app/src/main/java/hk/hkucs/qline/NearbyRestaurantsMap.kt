@@ -11,17 +11,20 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.Canvas
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -42,10 +45,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.google.android.gms.location.LocationServices
@@ -113,6 +120,7 @@ fun NearbyRestaurantsMap(
     var locationSettingsNeeded by remember { mutableStateOf(false) }
     var appSettingsNeeded by remember { mutableStateOf(false) }
     var maxDistanceMeters by remember { mutableIntStateOf(SearchRadiusMeters.toInt()) }
+    var mapExpanded by remember { mutableStateOf(false) }
     var selectedCuisines by remember { mutableStateOf<Set<String>>(emptySet()) }
     var priceRange by remember { mutableStateOf(0f..4f) }
     var sort by remember { mutableStateOf(RestaurantSort.NAME) }
@@ -300,25 +308,35 @@ fun NearbyRestaurantsMap(
                 )
             }
         } else {
-            GoogleMap(
-                modifier = Modifier.fillMaxWidth().height(286.dp).clip(RoundedCornerShape(24.dp)),
-                cameraPositionState = cameraPositionState,
-                properties = MapProperties(),
-                uiSettings = MapUiSettings(zoomControlsEnabled = false, myLocationButtonEnabled = false)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (mapExpanded) 460.dp else 286.dp)
+                    .clip(RoundedCornerShape(24.dp)),
+                contentAlignment = Alignment.Center
             ) {
-                visibleRestaurants.forEach { restaurant ->
-                    Marker(
-                        state = rememberUpdatedMarkerState(
-                            position = LatLng(restaurant.latitude, restaurant.longitude)
-                        ),
-                        title = restaurant.name,
-                        snippet = if (restaurant.isPartner) "QLine partner" else "Community queue reports",
-                        onClick = {
-                            onRestaurantSelected(restaurant)
-                            true
-                        }
-                    )
+                GoogleMap(
+                    modifier = Modifier.fillMaxSize(),
+                    cameraPositionState = cameraPositionState,
+                    properties = MapProperties(),
+                    uiSettings = MapUiSettings(zoomControlsEnabled = false, myLocationButtonEnabled = false),
+                    onMapClick = { mapExpanded = !mapExpanded }
+                ) {
+                    visibleRestaurants.forEach { restaurant ->
+                        Marker(
+                            state = rememberUpdatedMarkerState(
+                                position = LatLng(restaurant.latitude, restaurant.longitude)
+                            ),
+                            title = restaurant.name,
+                            snippet = if (restaurant.isPartner) "QLine partner" else "Community queue reports",
+                            onClick = {
+                                onRestaurantSelected(restaurant)
+                                true
+                            }
+                        )
+                    }
                 }
+                MapCenterIndicator()
             }
 
             Row(
@@ -551,6 +569,32 @@ fun NearbyRestaurantsMap(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MapCenterIndicator() {
+    Canvas(
+        Modifier
+            .size(36.dp)
+            .semantics { contentDescription = "Map center" }
+    ) {
+        val center = Offset(size.width / 2, size.height / 2)
+        val radius = 8.dp.toPx()
+        val armStart = radius + 3.dp.toPx()
+        val lineWidth = 3.dp.toPx()
+        listOf(
+            Offset(center.x, 0f) to Offset(center.x, center.y - armStart),
+            Offset(center.x, center.y + armStart) to Offset(center.x, size.height),
+            Offset(0f, center.y) to Offset(center.x - armStart, center.y),
+            Offset(center.x + armStart, center.y) to Offset(size.width, center.y)
+        ).forEach { (start, end) ->
+            drawLine(Color.White, start, end, strokeWidth = lineWidth + 2.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(Color(0xFFD85F43), start, end, strokeWidth = lineWidth, cap = StrokeCap.Round)
+        }
+        drawCircle(Color.White, radius = radius + 2.dp.toPx(), center = center)
+        drawCircle(Color(0xFFD85F43), radius = radius, center = center)
+        drawCircle(Color.White, radius = 2.dp.toPx(), center = center)
     }
 }
 
