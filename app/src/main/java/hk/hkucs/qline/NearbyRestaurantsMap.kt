@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -39,6 +40,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -257,8 +259,14 @@ fun NearbyRestaurantsMap(
             }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Nearby restaurants", style = MaterialTheme.typography.titleLarge)
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("AROUND THE CORNER", color = Color(0xFFD85F43), style = MaterialTheme.typography.labelSmall)
+                Text("Nearby restaurants", style = MaterialTheme.typography.titleLarge)
+            }
+            Text("HONG KONG", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+        }
         if (apiKey.isBlank()) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                 Text(
@@ -269,7 +277,7 @@ fun NearbyRestaurantsMap(
             }
         } else {
             GoogleMap(
-                modifier = Modifier.fillMaxWidth().height(320.dp),
+                modifier = Modifier.fillMaxWidth().height(286.dp).clip(RoundedCornerShape(24.dp)),
                 cameraPositionState = cameraPositionState,
                 properties = MapProperties(),
                 uiSettings = MapUiSettings(zoomControlsEnabled = false, myLocationButtonEnabled = false)
@@ -344,19 +352,49 @@ fun NearbyRestaurantsMap(
         restaurants.forEach { restaurant ->
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                shape = RoundedCornerShape(18.dp)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(22.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
-                Column(
-                    Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                Row(
+                    Modifier.fillMaxWidth().padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    RestaurantPhotoPlaceholder(
+                        Modifier.size(width = 88.dp, height = 100.dp),
+                        emoji = restaurant.cuisine.photoEmoji(),
+                        label = "Add photo"
+                    )
+                    Spacer(Modifier.width(13.dp))
+                    Column(
+                        Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         Text(
                             restaurant.name,
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1
                         )
+                        Text(
+                            restaurant.cuisine.replace('_', ' ').replaceFirstChar(Char::uppercase),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1
+                        )
+                        Text(
+                            restaurant.address,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1
+                        )
+                        val rating = restaurant.rating
+                        if (rating != null) {
+                            Text(
+                                "★ ${"%.1f".format(rating)} · ${restaurant.ratingCount ?: 0} reviews",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
                         Text(
                             if (restaurant.id.startsWith("demo-")) "Demo listing"
                             else if (restaurant.isPartner) "QLine partner"
@@ -364,31 +402,26 @@ fun NearbyRestaurantsMap(
                             color = MaterialTheme.colorScheme.primary,
                             style = MaterialTheme.typography.labelSmall
                         )
-                    }
-                    Text(
-                        restaurant.address,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    val rating = restaurant.rating
-                    if (rating != null) {
-                        Text(
-                            "★ ${"%.1f".format(rating)} · ${restaurant.ratingCount ?: 0} reviews",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                    Spacer(Modifier.height(2.dp))
-                    OutlinedButton(
-                        onClick = { onRestaurantSelected(restaurant) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(if (restaurant.isPartner) "View live queue" else "View community reports")
+                        OutlinedButton(
+                            onClick = { onRestaurantSelected(restaurant) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (restaurant.isPartner) "View live queue" else "View community reports")
+                        }
                     }
                 }
             }
         }
     }
+}
+
+private fun String.photoEmoji(): String = when {
+    contains("sushi", ignoreCase = true) || contains("japanese", ignoreCase = true) -> "🍣"
+    contains("noodle", ignoreCase = true) || contains("ramen", ignoreCase = true) -> "🍜"
+    contains("pizza", ignoreCase = true) || contains("italian", ignoreCase = true) -> "🍕"
+    contains("cafe", ignoreCase = true) || contains("coffee", ignoreCase = true) -> "☕"
+    contains("dim sum", ignoreCase = true) || contains("chinese", ignoreCase = true) -> "🥟"
+    else -> "🍽️"
 }
 
 private fun distanceMeters(first: LatLng, second: LatLng): Double {

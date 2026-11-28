@@ -98,20 +98,30 @@ private fun SignInScreen(auth: FirebaseAuth) {
         verticalArrangement = Arrangement.Center
     ) {
         BrandMark()
-        Spacer(Modifier.height(28.dp))
-        Text("Your table, without the wait.", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(30.dp))
+        Text("HONG KONG, ONE BITE AT A TIME", color = Paprika, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        Text("Join a restaurant queue and know when your table is ready.", color = Muted)
-        Spacer(Modifier.height(28.dp))
+        Text("Good food.\nNo long waits.", style = MaterialTheme.typography.headlineLarge, color = Ink, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Text("Find your next favorite table and keep your place in line, all in one lovely little app.", color = Muted)
+        Spacer(Modifier.height(22.dp))
+        RestaurantPhotoPlaceholder(
+            Modifier.fillMaxWidth().height(142.dp),
+            emoji = "🥢",
+            label = "Your Hong Kong food photo"
+        )
+        Spacer(Modifier.height(24.dp))
         OutlinedTextField(
             value = email, onValueChange = { email = it; error = null },
-            modifier = Modifier.fillMaxWidth(), label = { Text("Email") }, singleLine = true
+            modifier = Modifier.fillMaxWidth(), label = { Text("Email") }, singleLine = true,
+            shape = RoundedCornerShape(16.dp)
         )
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
             value = password, onValueChange = { password = it; error = null },
             modifier = Modifier.fillMaxWidth(), label = { Text("Password") },
-            visualTransformation = PasswordVisualTransformation(), singleLine = true
+            visualTransformation = PasswordVisualTransformation(), singleLine = true,
+            shape = RoundedCornerShape(16.dp)
         )
         if (error != null) {
             Spacer(Modifier.height(10.dp))
@@ -134,7 +144,8 @@ private fun SignInScreen(auth: FirebaseAuth) {
             },
             modifier = Modifier.fillMaxWidth().height(52.dp),
             enabled = !busy,
-            shape = RoundedCornerShape(16.dp)
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Teal)
         ) {
             if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
             else Text(if (isSignUp) "Create account" else "Sign in", fontWeight = FontWeight.SemiBold)
@@ -287,7 +298,7 @@ private fun QueueHome(email: String?, uid: String, auth: FirebaseAuth) {
                     if (selectedStaffRestaurant != null) StaffPanel(selectedStaffRestaurant)
                 }
             } else {
-                Text("Explore restaurants", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                CustomerWelcome()
                 partnerError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 NearbyRestaurantsMap(partners) { selectedCustomerRestaurant = it }
                 selectedCustomerRestaurant?.let { restaurant ->
@@ -309,9 +320,40 @@ private fun QueueHome(email: String?, uid: String, auth: FirebaseAuth) {
 }
 
 @Composable
+private fun CustomerWelcome() {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "THE HONG KONG TABLE",
+                color = Paprika,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.weight(1f))
+            Text("✦  LIVE", color = Teal, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        }
+        Text(
+            "A good table\nis closer than you think.",
+            color = Ink,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            "Discover neighborhood favorites and skip the guesswork on your wait.",
+            color = Muted
+        )
+        RestaurantPhotoPlaceholder(
+            Modifier.fillMaxWidth().height(174.dp),
+            emoji = "🍽️",
+            label = "Add your featured restaurant photo"
+        )
+    }
+}
+
+@Composable
 private fun RestaurantDetails(restaurant: Restaurant, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(24.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(restaurant.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(restaurant.cuisine, color = Muted)
@@ -434,7 +476,7 @@ private fun CustomerPanel(restaurant: Restaurant) {
             }
         }
         if (status != null) Text(status!!, color = if (status!!.startsWith("Could")) MaterialTheme.colorScheme.error else Color(0xFF32755C))
-        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp)) {
                 Text("Enjoy your time nearby", fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(5.dp))
@@ -482,7 +524,7 @@ private fun StaffPanel(restaurant: Restaurant) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         queueError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         ticketError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(24.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(24.dp)) {
             Column(Modifier.fillMaxWidth().padding(22.dp)) {
                 Text(restaurant.name, color = Muted, style = MaterialTheme.typography.labelLarge)
                 Spacer(Modifier.height(12.dp))
@@ -702,8 +744,10 @@ private fun setQueueOpen(restaurant: Restaurant, isOpen: Boolean, callback: (Str
 
 private fun numberLabel(number: Long) = if (number == 0L) "—" else number.toString().padStart(3, '0')
 
-private val Ink = Color(0xFF163149)
-private val Muted = Color(0xFF718293)
-private val Teal = Color(0xFF168C83)
-private val Mint = Color(0xFFDDF3EB)
-private val Line = Color(0xFFE7EDF1)
+private val Ink = Color(0xFF292C27)
+private val Muted = Color(0xFF79776F)
+private val Teal = Color(0xFF28664E)
+private val Paprika = Color(0xFFD85F43)
+private val Paper = Color(0xFFFFFCF7)
+private val Mint = Color(0xFFE4EFE4)
+private val Line = Color(0xFFE7E0D5)
