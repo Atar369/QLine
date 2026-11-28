@@ -53,7 +53,11 @@ private class QueueReportCooldownException(val minutesRemaining: Long) : Excepti
 @Composable
 fun QueueReportsPanel(restaurant: Restaurant) {
     val context = LocalContext.current
-    val reports = remember(restaurant.id) { mutableStateListOf<QueueReport>() }
+    val reports = remember(restaurant.id) {
+        mutableStateListOf<QueueReport>().apply {
+            addAll(DemoData.reportsFor(restaurant.id))
+        }
+    }
     var reportLoadError by remember(restaurant.id) { mutableStateOf<String?>(null) }
     var peopleEstimate by remember(restaurant.id) { mutableStateOf("") }
     var waitEstimate by remember(restaurant.id) { mutableStateOf("") }
@@ -212,9 +216,14 @@ fun QueueReportsPanel(restaurant: Restaurant) {
                     reportLoadError = "Could not load queue reports: ${exception.localizedMessage ?: "try again."}"
                 } else {
                     reportLoadError = null
-                    reports.clear()
-                    snapshot?.documents?.mapNotNullTo(reports) {
+                    val realReports = snapshot?.documents?.mapNotNull {
                         it.toObject(QueueReport::class.java)
+                    }.orEmpty()
+                    reports.clear()
+                    if (realReports.isNotEmpty()) {
+                        reports.addAll(realReports)
+                    } else {
+                        reports.addAll(DemoData.reportsFor(restaurant.id))
                     }
                 }
             }

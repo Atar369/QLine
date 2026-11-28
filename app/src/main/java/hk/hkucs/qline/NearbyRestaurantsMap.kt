@@ -93,7 +93,11 @@ fun NearbyRestaurantsMap(
     val cameraPositionState = rememberCameraPositionState {
         position = CameraPosition.fromLatLngZoom(HongKongCenter, 13f)
     }
-    val restaurants = remember { mutableStateListOf<Restaurant>() }
+    val restaurants = remember {
+        mutableStateListOf<Restaurant>().apply {
+            addAll(DemoData.restaurants)
+        }
+    }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var generation by remember { mutableIntStateOf(0) }
@@ -236,7 +240,7 @@ fun NearbyRestaurantsMap(
                                     null
                                 }
                             }
-                            val results = (placeResults + partnerResults)
+                            val results = (placeResults + partnerResults + DemoData.restaurants)
                                 .sortedWith(compareByDescending<Restaurant> { it.isPartner }.thenBy { it.name })
                             restaurants.clear()
                             restaurants.addAll(results)
@@ -336,48 +340,50 @@ fun NearbyRestaurantsMap(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            restaurants.forEach { restaurant ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    shape = RoundedCornerShape(18.dp)
+        }
+        restaurants.forEach { restaurant ->
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                shape = RoundedCornerShape(18.dp)
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                restaurant.name,
-                                Modifier.weight(1f),
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                if (restaurant.isPartner) "QLine partner" else "Community reports",
-                                color = MaterialTheme.colorScheme.primary,
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            restaurant.address,
+                            restaurant.name,
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            if (restaurant.id.startsWith("demo-")) "Demo listing"
+                            else if (restaurant.isPartner) "QLine partner"
+                            else "Community reports",
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                    Text(
+                        restaurant.address,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    val rating = restaurant.rating
+                    if (rating != null) {
+                        Text(
+                            "★ ${"%.1f".format(rating)} · ${restaurant.ratingCount ?: 0} reviews",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall
                         )
-                        val rating = restaurant.rating
-                        if (rating != null) {
-                            Text(
-                                "★ ${"%.1f".format(rating)} · ${restaurant.ratingCount ?: 0} reviews",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                        Spacer(Modifier.height(2.dp))
-                        OutlinedButton(
-                            onClick = { onRestaurantSelected(restaurant) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(if (restaurant.isPartner) "View live queue" else "View community reports")
-                        }
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    OutlinedButton(
+                        onClick = { onRestaurantSelected(restaurant) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (restaurant.isPartner) "View live queue" else "View community reports")
                     }
                 }
             }

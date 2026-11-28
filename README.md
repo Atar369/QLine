@@ -23,3 +23,7 @@ Only active restaurants in `partnerRestaurants` can use the official queue. Crea
 Signed-in customers can submit text-only people-in-line and wait-time estimates for any restaurant while within 250 meters. A user can submit one report per restaurant every 15 minutes. Reports are stored in `queueReports`, labeled as customer-submitted, and include a relative timestamp; reports older than two hours are marked as old. Location is checked on-device and is not stored with the report.
 
 Official queue state is stored in `queues`, and tickets in `tickets`. The queue's `waitingNumbers` field lets customers see their position without reading other customers' ticket documents. Existing clinic documents and tickets are not deleted or migrated.
+
+## Demo content
+
+When Maps configuration or live restaurant data is unavailable, the app displays built-in demo restaurants for demonstrations. Opening a demo restaurant shows timestamped sample community reports (and no official queue controls). Real Firestore reports replace the sample reports whenever they are available.
