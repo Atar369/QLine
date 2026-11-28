@@ -20,12 +20,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -69,11 +73,13 @@ import kotlinx.coroutines.flow.map
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
 private val HongKongCenter = LatLng(22.3193, 114.1694)
 private const val SearchRadiusMeters = 4_000.0
+private val DistanceOptionsMeters = listOf(1_000, 2_000, 4_000)
 
 @OptIn(FlowPreview::class)
 @Composable
@@ -106,6 +112,10 @@ fun NearbyRestaurantsMap(
     var locationMessage by remember { mutableStateOf<String?>(null) }
     var locationSettingsNeeded by remember { mutableStateOf(false) }
     var appSettingsNeeded by remember { mutableStateOf(false) }
+    var maxDistanceMeters by remember { mutableIntStateOf(SearchRadiusMeters.toInt()) }
+    var selectedCuisines by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var priceRange by remember { mutableStateOf(0f..4f) }
+    var sort by remember { mutableStateOf(RestaurantSort.NAME) }
 
     val locationClient = remember(context) { LocationServices.getFusedLocationProviderClient(context) }
     fun updateCameraFromLocation(location: Location?) {
@@ -199,7 +209,8 @@ fun NearbyRestaurantsMap(
                         Place.Field.LOCATION,
                         Place.Field.PRIMARY_TYPE,
                         Place.Field.RATING,
-                        Place.Field.USER_RATING_COUNT
+                        Place.Field.USER_RATING_COUNT,
+                        Place.Field.PRICE_LEVEL
                     )
                 )
                     .setIncludedTypes(listOf("restaurant"))
@@ -227,7 +238,8 @@ fun NearbyRestaurantsMap(
                                     longitude = partner?.longitude?.takeIf { it != 0.0 } ?: location.longitude,
                                     isPartner = partner != null,
                                     rating = place.rating,
-                                    ratingCount = place.userRatingCount
+                                    ratingCount = place.userRatingCount,
+                                    priceLevel = place.priceLevel
                                 )
                             }
                             val placeIds = placeResults.mapTo(mutableSetOf()) { it.id }
@@ -259,6 +271,18 @@ fun NearbyRestaurantsMap(
             }
     }
 
+    val mapCenter = cameraPositionState.position.target
+    val visibleRestaurants = filterAndSortRestaurants(
+        restaurants = restaurants,
+        center = mapCenter,
+        maxDistanceMeters = maxDistanceMeters,
+        cuisines = selectedCuisines,
+        minPriceLevel = priceRange.start.roundToInt(),
+        maxPriceLevel = priceRange.endInclusive.roundToInt(),
+        sort = sort
+    )
+    val cuisineOptions = restaurants.map { it.cuisine }.distinct().sorted()
+
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -282,7 +306,7 @@ fun NearbyRestaurantsMap(
                 properties = MapProperties(),
                 uiSettings = MapUiSettings(zoomControlsEnabled = false, myLocationButtonEnabled = false)
             ) {
-                restaurants.forEach { restaurant ->
+                visibleRestaurants.forEach { restaurant ->
                     Marker(
                         state = rememberUpdatedMarkerState(
                             position = LatLng(restaurant.latitude, restaurant.longitude)
@@ -319,7 +343,7 @@ fun NearbyRestaurantsMap(
                     }
                 ) { Text("Use my location") }
                 if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                Text("${restaurants.size} found", style = MaterialTheme.typography.labelMedium)
+                Text("${visibleRestaurants.size} found", style = MaterialTheme.typography.labelMedium)
             }
             locationMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (locationSettingsNeeded) {
@@ -342,14 +366,110 @@ fun NearbyRestaurantsMap(
                 ) { Text("Open app settings") }
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            if (!loading && restaurants.isEmpty() && error == null) {
+            if (!loading && visibleRestaurants.isEmpty() && error == null) {
                 Text(
-                    "No restaurants found here. Move the map to search another area.",
+                    "No restaurants match these filters. Try widening your search.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
-        restaurants.forEach { restaurant ->
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            shape = RoundedCornerShape(22.dp)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Refine your search",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    TextButton(
+                        onClick = {
+                            maxDistanceMeters = SearchRadiusMeters.toInt()
+                            selectedCuisines = emptySet()
+                            priceRange = 0f..4f
+                            sort = RestaurantSort.NAME
+                        },
+                        enabled = maxDistanceMeters != SearchRadiusMeters.toInt() ||
+                            selectedCuisines.isNotEmpty() || priceRange != (0f..4f) ||
+                            sort != RestaurantSort.NAME
+                    ) {
+                        Text("Reset")
+                    }
+                }
+                Text("Distance from map center", style = MaterialTheme.typography.labelMedium)
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DistanceOptionsMeters.forEach { distance ->
+                        FilterChip(
+                            selected = maxDistanceMeters == distance,
+                            onClick = { maxDistanceMeters = distance },
+                            label = { Text("${distance / 1_000} km") }
+                        )
+                    }
+                }
+                Text("Food type", style = MaterialTheme.typography.labelMedium)
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    cuisineOptions.forEach { cuisine ->
+                        FilterChip(
+                            selected = cuisine in selectedCuisines,
+                            onClick = {
+                                selectedCuisines = if (cuisine in selectedCuisines) {
+                                    selectedCuisines - cuisine
+                                } else {
+                                    selectedCuisines + cuisine
+                                }
+                            },
+                            label = {
+                                Text(cuisine.replace('_', ' ').replaceFirstChar(Char::uppercase))
+                            }
+                        )
+                    }
+                }
+                val minimumPrice = priceRange.start.roundToInt()
+                val maximumPrice = priceRange.endInclusive.roundToInt()
+                Text(
+                    "Price range · ${
+                        if (minimumPrice == 0 && maximumPrice == 4) "Any price"
+                        else "${priceLabel(minimumPrice)} – ${priceLabel(maximumPrice)}"
+                    }",
+                    style = MaterialTheme.typography.labelMedium
+                )
+                RangeSlider(
+                    value = priceRange,
+                    onValueChange = { priceRange = it },
+                    valueRange = 0f..4f,
+                    steps = 3
+                )
+                Text("Sort by", style = MaterialTheme.typography.labelMedium)
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        RestaurantSort.NAME to "A–Z",
+                        RestaurantSort.DISTANCE to "Distance",
+                        RestaurantSort.PRICE to "Price"
+                    ).forEach { (option, label) ->
+                        FilterChip(
+                            selected = sort == option,
+                            onClick = { sort = option },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            }
+        }
+        visibleRestaurants.forEach { restaurant ->
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -386,6 +506,19 @@ fun NearbyRestaurantsMap(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1
+                        )
+                        Text(
+                            distanceLabel(
+                                distanceMeters(mapCenter, LatLng(restaurant.latitude, restaurant.longitude))
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        val priceLevel = restaurant.priceLevel
+                        Text(
+                            priceLevel?.let(::priceLabel) ?: "Price not listed",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
                         )
                         val rating = restaurant.rating
                         if (rating != null) {
@@ -429,6 +562,16 @@ private fun String.photoEmoji(): String = when {
     contains("dim sum", ignoreCase = true) || contains("chinese", ignoreCase = true) -> "🥟"
     else -> "🍽️"
 }
+
+private fun priceLabel(priceLevel: Int): String = when (priceLevel) {
+    0 -> "Free"
+    in 1..4 -> "$".repeat(priceLevel)
+    else -> "Price not listed"
+}
+
+private fun distanceLabel(distanceMeters: Double): String =
+    if (distanceMeters < 1_000) "${distanceMeters.toInt()} m away"
+    else "${"%.1f".format(distanceMeters / 1_000)} km away"
 
 private fun distanceMeters(first: LatLng, second: LatLng): Double {
     val earthRadiusMeters = 6_371_000.0
