@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -48,7 +49,6 @@ import com.google.firebase.firestore.Query
 import java.util.Locale
 import java.util.UUID
 
-private const val MAX_TICKET_NUMBER = 10_000L
 private const val MAX_LOCATION_AGE_MILLIS = 2 * 60 * 1000L
 
 private class QueueReportCooldownException(val minutesRemaining: Long) : Exception()
@@ -61,22 +61,41 @@ fun QueueReportsPanel(restaurant: Restaurant) {
             addAll(DemoData.reportsFor(restaurant.id))
         }
     }
+    val liveReports = remember(restaurant.id) { mutableStateListOf<QueueReport>() }
     var reportLoadError by remember(restaurant.id) { mutableStateOf<String?>(null) }
+    var reportsLoaded by remember(restaurant.id) { mutableStateOf(false) }
     var queueLine by remember(restaurant.id) { mutableStateOf("") }
     var currentTicketNumber by remember(restaurant.id) { mutableStateOf("") }
     var ticketNumber by remember(restaurant.id) { mutableStateOf("") }
     var uploadBusy by remember(restaurant.id) { mutableStateOf(false) }
     var message by remember(restaurant.id) { mutableStateOf<String?>(null) }
+    var confirmsQueueReset by remember(restaurant.id) { mutableStateOf(false) }
     val reportHeaderRequester = remember(restaurant.id) { BringIntoViewRequester() }
     val locationClient = remember(context) {
         LocationServices.getFusedLocationProviderClient(context)
+    }
+    val reportUserId = FirebaseAuth.getInstance().currentUser?.uid
+    val enteredCurrentNumber = currentTicketNumber.toLongOrNull()
+    val enteredTicketNumber = ticketNumber.toLongOrNull()
+    val requiresQueueReset = if (
+        reportUserId != null && enteredCurrentNumber != null && enteredTicketNumber != null
+    ) {
+        queueReportRequiresReset(
+            liveReports,
+            reportUserId,
+            queueLine,
+            enteredCurrentNumber,
+            enteredTicketNumber
+        )
+    } else {
+        false
     }
 
     LaunchedEffect(restaurant.id) {
         reportHeaderRequester.bringIntoView()
     }
 
-    fun shareReport(uid: String) {
+    fun shareReport(uid: String, isQueueReset: Boolean) {
         val reportId = UUID.randomUUID().toString()
         val firestore = FirebaseFirestore.getInstance()
         val reportRef = firestore.collection("queueReports").document(reportId)
@@ -89,7 +108,8 @@ fun QueueReportsPanel(restaurant: Restaurant) {
             userId = uid,
             queueLine = queueLine.trim().uppercase(Locale.ROOT),
             currentTicketNumber = currentTicketNumber.toLongOrNull(),
-            ticketNumber = ticketNumber.toLongOrNull()
+            ticketNumber = ticketNumber.toLongOrNull(),
+            isQueueReset = isQueueReset
         )
 
         firestore.runTransaction { transaction ->
@@ -123,6 +143,7 @@ fun QueueReportsPanel(restaurant: Restaurant) {
             queueLine = ""
             currentTicketNumber = ""
             ticketNumber = ""
+            confirmsQueueReset = false
             message = "Queue report shared."
         }.addOnFailureListener { exception ->
             uploadBusy = false
@@ -134,7 +155,7 @@ fun QueueReportsPanel(restaurant: Restaurant) {
         }
     }
 
-    fun verifyLocationAndShare() {
+    fun verifyLocationAndShare(isQueueReset: Boolean) {
         val hasFineLocation = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.ACCESS_FINE_LOCATION
@@ -194,7 +215,7 @@ fun QueueReportsPanel(restaurant: Restaurant) {
                     uploadBusy = false
                     message = "Sign in before sharing a queue report."
                 } else {
-                    shareReport(uid)
+                    shareReport(uid, isQueueReset)
                 }
             }.addOnFailureListener { exception ->
                 uploadBusy = false
@@ -210,7 +231,7 @@ fun QueueReportsPanel(restaurant: Restaurant) {
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
         if (permissions.values.any { it }) {
-            verifyLocationAndShare()
+            verifyLocationAndShare(requiresQueueReset)
         } else {
             uploadBusy = false
             message = "Allow location access to share a report."
@@ -224,8 +245,10 @@ fun QueueReportsPanel(restaurant: Restaurant) {
             .limit(30)
             .addSnapshotListener { snapshot, exception ->
                 if (exception != null) {
+                    reportsLoaded = false
                     reportLoadError = "Could not load queue reports: ${exception.localizedMessage ?: "try again."}"
                 } else {
+                    reportsLoaded = true
                     reportLoadError = null
                     val realReports = snapshot?.documents?.mapNotNull {
                         it.toObject(QueueReport::class.java)
@@ -234,6 +257,8 @@ fun QueueReportsPanel(restaurant: Restaurant) {
                             it.currentTicketNumber != null &&
                             it.ticketNumber != null
                     }
+                    liveReports.clear()
+                    liveReports.addAll(realReports)
                     reports.clear()
                     if (realReports.isNotEmpty()) {
                         reports.addAll(realReports)
@@ -270,7 +295,10 @@ fun QueueReportsPanel(restaurant: Restaurant) {
         }
         OutlinedTextField(
             value = queueLine,
-            onValueChange = { queueLine = it.take(24) },
+            onValueChange = {
+                queueLine = it.take(24)
+                confirmsQueueReset = false
+            },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Queue line (e.g. A)") },
             singleLine = true
@@ -278,7 +306,10 @@ fun QueueReportsPanel(restaurant: Restaurant) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(
                 value = currentTicketNumber,
-                onValueChange = { currentTicketNumber = it.filter(Char::isDigit).take(5) },
+                onValueChange = {
+                    currentTicketNumber = it.filter(Char::isDigit).take(5)
+                    confirmsQueueReset = false
+                },
                 modifier = Modifier.weight(1f),
                 label = { Text("Now serving") },
                 singleLine = true,
@@ -286,12 +317,24 @@ fun QueueReportsPanel(restaurant: Restaurant) {
             )
             OutlinedTextField(
                 value = ticketNumber,
-                onValueChange = { ticketNumber = it.filter(Char::isDigit).take(5) },
+                onValueChange = {
+                    ticketNumber = it.filter(Char::isDigit).take(5)
+                    confirmsQueueReset = false
+                },
                 modifier = Modifier.weight(1f),
                 label = { Text("Your ticket") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
             )
+        }
+        if (requiresQueueReset) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = confirmsQueueReset,
+                    onCheckedChange = { confirmsQueueReset = it }
+                )
+                Text("A reported number is lower than before; confirm the queue restarted.")
+            }
         }
         Button(
             onClick = {
@@ -303,13 +346,19 @@ fun QueueReportsPanel(restaurant: Restaurant) {
                     queueLine.isBlank() -> message = "Enter the queue line, such as A or B."
                     currentNumber == null || ownNumber == null ->
                         message = "Enter both the number now being served and your ticket number."
-                    currentNumber > MAX_TICKET_NUMBER || ownNumber !in 1L..MAX_TICKET_NUMBER ->
+                    currentNumber > ownNumber ->
+                        message = "The number being served cannot be higher than your ticket number."
+                    !hasValidQueueReportNumbers(currentNumber, ownNumber) ->
                         message = "Ticket numbers must be 10,000 or less, and your ticket must be at least 1."
+                    !reportsLoaded ->
+                        message = "Could not check previous queue reports. Try again when reports finish loading."
+                    requiresQueueReset && !confirmsQueueReset ->
+                        message = "Confirm that the queue restarted before sharing a lower number."
                     else -> {
                         uploadBusy = true
                         message = null
                         if (!restaurant.requiresOnSiteReport) {
-                            shareReport(uid)
+                            shareReport(uid, requiresQueueReset)
                         } else {
                             val hasFineLocation = ContextCompat.checkSelfPermission(
                                 context,
@@ -320,7 +369,7 @@ fun QueueReportsPanel(restaurant: Restaurant) {
                                 Manifest.permission.ACCESS_COARSE_LOCATION
                             ) == PackageManager.PERMISSION_GRANTED
                             if (hasFineLocation || hasCoarseLocation) {
-                                verifyLocationAndShare()
+                                verifyLocationAndShare(requiresQueueReset)
                             } else {
                                 locationPermissionLauncher.launch(
                                     arrayOf(

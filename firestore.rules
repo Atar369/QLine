@@ -142,7 +142,7 @@ service cloud.firestore {
       let rateLimitPath = /databases/$(database)/documents/queueReportRateLimits/$(request.auth.uid)/restaurants/$(restaurantId);
       return signedIn()
         && request.resource.data.keys().hasOnly([
-          'restaurantId', 'userId', 'queueLine', 'currentTicketNumber', 'ticketNumber', 'createdAt'
+          'restaurantId', 'userId', 'queueLine', 'currentTicketNumber', 'ticketNumber', 'createdAt', 'isQueueReset'
         ])
         && request.resource.data.userId == request.auth.uid
         && restaurantId is string
@@ -156,6 +156,8 @@ service cloud.firestore {
         && request.resource.data.ticketNumber is int
         && request.resource.data.ticketNumber >= 1
         && request.resource.data.ticketNumber <= 10000
+        && request.resource.data.isQueueReset is bool
+        && request.resource.data.currentTicketNumber <= request.resource.data.ticketNumber
         && existsAfter(rateLimitPath)
         && getAfter(rateLimitPath).data.reportId == reportId
         && getAfter(rateLimitPath).data.lastReportedAt == request.time;
