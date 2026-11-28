@@ -10,7 +10,8 @@ data class Restaurant(
     val isPartner: Boolean,
     val requiresOnSiteReport: Boolean = true,
     val rating: Double? = null,
-    val ratingCount: Int? = null
+    val ratingCount: Int? = null,
+    val priceLevel: Int? = null
 )
 
 data class PartnerRestaurant(
