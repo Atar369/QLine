@@ -8,6 +8,7 @@ data class Restaurant(
     val latitude: Double,
     val longitude: Double,
     val isPartner: Boolean,
+    val requiresOnSiteReport: Boolean = true,
     val rating: Double? = null,
     val ratingCount: Int? = null
 )

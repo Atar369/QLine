@@ -6,12 +6,12 @@ import android.location.Location
 import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,11 +25,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
@@ -63,8 +65,13 @@ fun QueueReportsPanel(restaurant: Restaurant) {
     var waitEstimate by remember(restaurant.id) { mutableStateOf("") }
     var uploadBusy by remember(restaurant.id) { mutableStateOf(false) }
     var message by remember(restaurant.id) { mutableStateOf<String?>(null) }
+    val reportHeaderRequester = remember(restaurant.id) { BringIntoViewRequester() }
     val locationClient = remember(context) {
         LocationServices.getFusedLocationProviderClient(context)
+    }
+
+    LaunchedEffect(restaurant.id) {
+        reportHeaderRequester.bringIntoView()
     }
 
     fun shareReport(uid: String) {
@@ -233,13 +240,26 @@ fun QueueReportsPanel(restaurant: Restaurant) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Community queue reports", style = MaterialTheme.typography.titleMedium)
         Text(
-            if (restaurant.isPartner) {
-                "The live queue is managed by this partner. Share an on-site estimate for extra context."
-            } else {
-                "Reports are customer-submitted estimates, not an official queue. You must be near the restaurant to report."
+            when {
+                !restaurant.requiresOnSiteReport ->
+                    "Try a report from anywhere. Reports for this demo restaurant are shared live with all signed-in users."
+                restaurant.isPartner ->
+                    "The live queue is managed by this partner. Share an on-site estimate for extra context."
+                else ->
+                    "Reports are customer-submitted estimates, not an official queue. You must be near the restaurant to report."
             },
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        Column(
+            Modifier.fillMaxWidth().bringIntoViewRequester(reportHeaderRequester),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                "Selected restaurant",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary)
+            Text(restaurant.name, style = MaterialTheme.typography.titleLarge)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(
                 value = peopleEstimate,
@@ -271,23 +291,27 @@ fun QueueReportsPanel(restaurant: Restaurant) {
                     else -> {
                         uploadBusy = true
                         message = null
-                        val hasFineLocation = ContextCompat.checkSelfPermission(
-                            context,
-                            Manifest.permission.ACCESS_FINE_LOCATION
-                        ) == PackageManager.PERMISSION_GRANTED
-                        val hasCoarseLocation = ContextCompat.checkSelfPermission(
-                            context,
-                            Manifest.permission.ACCESS_COARSE_LOCATION
-                        ) == PackageManager.PERMISSION_GRANTED
-                        if (hasFineLocation || hasCoarseLocation) {
-                            verifyLocationAndShare()
+                        if (!restaurant.requiresOnSiteReport) {
+                            shareReport(uid)
                         } else {
-                            locationPermissionLauncher.launch(
-                                arrayOf(
-                                    Manifest.permission.ACCESS_FINE_LOCATION,
-                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                            val hasFineLocation = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.ACCESS_FINE_LOCATION
+                            ) == PackageManager.PERMISSION_GRANTED
+                            val hasCoarseLocation = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.ACCESS_COARSE_LOCATION
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasFineLocation || hasCoarseLocation) {
+                                verifyLocationAndShare()
+                            } else {
+                                locationPermissionLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                        Manifest.permission.ACCESS_COARSE_LOCATION
+                                    )
                                 )
-                            )
+                            }
                         }
                     }
                 }
@@ -299,7 +323,11 @@ fun QueueReportsPanel(restaurant: Restaurant) {
             else Text("Share queue report")
         }
         Text(
-            "Text-only reports require location within 250 m. One report per restaurant every 15 minutes.",
+            if (restaurant.requiresOnSiteReport) {
+                "Text-only reports require location within 250 m. One report per restaurant every 15 minutes."
+            } else {
+                "No location check for this demo restaurant. One report per restaurant every 15 minutes."
+            },
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
         )
@@ -308,43 +336,65 @@ fun QueueReportsPanel(restaurant: Restaurant) {
         if (reports.isEmpty() && reportLoadError == null) {
             Text("No customer reports yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        reports.forEach { report ->
-            QueueReportCard(report)
-        }
-    }
-}
-
-@Composable
-private fun QueueReportCard(report: QueueReport) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(18.dp)
-    ) {
-        Column(
-            Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        val latestReport = reports.firstOrNull()
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+            shape = RoundedCornerShape(18.dp)
         ) {
-            val estimates = listOfNotNull(
-                report.estimatedPeople?.let { "$it people" },
-                report.waitMinutes?.let { "$it min estimated wait" }
-            )
-            Text(
-                estimates.joinToString(" · ").ifEmpty { "No wait estimate provided" },
-                style = MaterialTheme.typography.titleSmall
-            )
-            report.createdAt?.let { timestamp ->
-                val time = DateUtils.getRelativeTimeSpanString(
-                    timestamp.toDate().time,
-                    System.currentTimeMillis(),
-                    DateUtils.MINUTE_IN_MILLIS
-                )
-                val isStale = System.currentTimeMillis() - timestamp.toDate().time > 2 * 60 * 60 * 1000L
-                Text(
-                    if (isStale) "Older report · $time" else "Reported $time",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            } ?: Text("Just reported", style = MaterialTheme.typography.bodySmall)
+            Row(
+                Modifier.fillMaxWidth().padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("PEOPLE AHEAD", style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        latestReport?.estimatedPeople?.toString() ?: "—",
+                        style = MaterialTheme.typography.displayMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("EXPECTED WAIT", style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        latestReport?.waitMinutes?.let { "~$it min" } ?: "—",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text("Community estimate", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        if (reports.isNotEmpty()) {
+            Text("Recent reports", style = MaterialTheme.typography.titleSmall)
+            reports.forEach { report ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        report.createdAt?.let { timestamp ->
+                            val relativeTime = DateUtils.getRelativeTimeSpanString(
+                                timestamp.toDate().time,
+                                System.currentTimeMillis(),
+                                DateUtils.MINUTE_IN_MILLIS
+                            )
+                            "Sent $relativeTime"
+                        } ?: "Just sent",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        listOfNotNull(
+                            report.estimatedPeople?.let { "$it ahead" },
+                            report.waitMinutes?.let { "$it min" }
+                        ).joinToString(" · "),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
         }
     }
 }
