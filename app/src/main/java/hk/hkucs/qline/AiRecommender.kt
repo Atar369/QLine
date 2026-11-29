@@ -134,15 +134,15 @@ object AiRecommender {
                 )
             )
             .put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
-        var failure: Exception? = null
+        val failures = mutableListOf<String>()
         for (model in MODELS) {
             try {
                 return callModel(apiKey, model, body, candidates)
             } catch (e: Exception) {
-                failure = IllegalStateException("$model: ${e.message ?: e.javaClass.simpleName}")
+                failures += "$model: ${e.message ?: e.javaClass.simpleName}"
             }
         }
-        throw failure ?: IllegalStateException("No Gemini model available")
+        error(failures.joinToString("; "))
     }
 
     private fun callModel(
@@ -161,7 +161,13 @@ object AiRecommender {
             connection.setRequestProperty("Content-Type", "application/json")
             connection.setRequestProperty("x-goog-api-key", apiKey)
             connection.outputStream.use { it.write(body.toString().toByteArray()) }
-            if (connection.responseCode !in 200..299) error("Gemini HTTP ${connection.responseCode}")
+            if (connection.responseCode !in 200..299) {
+                val detail = runCatching {
+                    JSONObject(connection.errorStream.bufferedReader().use { it.readText() })
+                        .getJSONObject("error").getString("message")
+                }.getOrNull().orEmpty().take(120)
+                error("HTTP ${connection.responseCode} $detail")
+            }
             val response = connection.inputStream.bufferedReader().use { it.readText() }
             return parseResponse(response, candidates)
         } finally {

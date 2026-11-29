@@ -12,7 +12,7 @@ val localProperties: Properties = Properties().apply {
 }
 
 val mapsApiKey: String = localProperties.getProperty("MAPS_API_KEY", "")
-val geminiApiKey: String = localProperties.getProperty("GEMINI_API_KEY", "")
+val geminiApiKey: String = localProperties.getProperty("GEMINI_API_KEY", "").trim().trim('"')
 
 android {
     namespace = "hk.hkucs.qline"
