@@ -148,7 +148,7 @@ fun RecommendationPanel(
                     }
                     Text(
                         if (outcome.usedAi) "Recommended by Gemini AI"
-                        else "Smart suggestions (AI unavailable: ${outcome.aiProblem ?: "unknown"})",
+                        else "Smart suggestions (AI unavailable). Gemini isn't available in some regions such as Hong Kong; try turning on a VPN and refresh.",
                         color = Color(0xFF79776F),
                         style = MaterialTheme.typography.labelSmall
                     )
