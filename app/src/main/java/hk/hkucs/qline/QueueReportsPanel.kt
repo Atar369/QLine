@@ -54,7 +54,15 @@ import java.util.UUID
 
 private const val MAX_LOCATION_AGE_MILLIS = 2 * 60 * 1000L
 
+// Report caps. Keep these in sync with the limits in firestore.rules (validTotalsWrite).
+private const val MAX_REPORTS_PER_DAY = 10L
+private const val MAX_REPORTS_PER_WEEK = 30L
+private const val HK_UTC_OFFSET_MILLIS = 8 * 60 * 60 * 1000L
+private const val DAY_MILLIS = 24 * 60 * 60 * 1000L
+
 private class QueueReportCooldownException(val minutesRemaining: Long) : Exception()
+
+private class QueueReportLimitException(val period: String) : Exception()
 
 @Composable
 fun QueueReportsPanel(restaurant: Restaurant) {
@@ -130,6 +138,10 @@ fun QueueReportsPanel(restaurant: Restaurant) {
             .document(uid)
             .collection("restaurants")
             .document(restaurant.id)
+        val totalsRef = firestore.collection("queueReportRateLimits")
+            .document(uid)
+            .collection("totals")
+            .document("current")
         val report = QueueReport(
             restaurantId = restaurant.id,
             userId = uid,
@@ -145,6 +157,7 @@ fun QueueReportsPanel(restaurant: Restaurant) {
         firestore.runTransaction { transaction ->
             val rateLimit = transaction.get(rateLimitRef)
             val existingVerdict = verdictRef?.let(transaction::get)
+            val totals = transaction.get(totalsRef)
             val lastReportedAt = rateLimit.getTimestamp("lastReportedAt")
             if (lastReportedAt != null) {
                 val remainingMillis =
@@ -156,6 +169,17 @@ fun QueueReportsPanel(restaurant: Restaurant) {
                     )
                 }
             }
+
+            // Daily and weekly caps, counted by Hong Kong day (must match firestore.rules).
+            val hkNowMillis = System.currentTimeMillis() + HK_UTC_OFFSET_MILLIS
+            val dayKey = Math.floorDiv(hkNowMillis, DAY_MILLIS)
+            val weekKey = Math.floorDiv(dayKey + 3, 7L)
+            val dayCount =
+                if (totals.getLong("dayKey") == dayKey) (totals.getLong("dayCount") ?: 0L) else 0L
+            val weekCount =
+                if (totals.getLong("weekKey") == weekKey) (totals.getLong("weekCount") ?: 0L) else 0L
+            if (dayCount >= MAX_REPORTS_PER_DAY) throw QueueReportLimitException("today")
+            if (weekCount >= MAX_REPORTS_PER_WEEK) throw QueueReportLimitException("this week")
 
             transaction.set(
                 reportRef,
@@ -171,6 +195,16 @@ fun QueueReportsPanel(restaurant: Restaurant) {
                     "lastReportedAt" to FieldValue.serverTimestamp()
                 )
             )
+            transaction.set(
+                totalsRef,
+                mapOf(
+                    "reportId" to reportId,
+                    "dayKey" to dayKey,
+                    "dayCount" to dayCount + 1,
+                    "weekKey" to weekKey,
+                    "weekCount" to weekCount + 1
+                )
+            )
             true
         }.addOnSuccessListener {
             uploadBusy = false
@@ -182,10 +216,13 @@ fun QueueReportsPanel(restaurant: Restaurant) {
             message = "Queue report shared."
         }.addOnFailureListener { exception ->
             uploadBusy = false
-            message = if (exception is QueueReportCooldownException) {
-                "You can report this restaurant again in about ${exception.minutesRemaining} minutes."
-            } else {
-                "Could not save your report: ${exception.localizedMessage ?: "try again."}"
+            message = when (exception) {
+                is QueueReportCooldownException ->
+                    "You can report this restaurant again in about ${exception.minutesRemaining} minutes."
+                is QueueReportLimitException ->
+                    "You've reached the report limit for ${exception.period}. Try again later."
+                else ->
+                    "Could not save your report: ${exception.localizedMessage ?: "try again."}"
             }
         }
     }
@@ -506,7 +543,9 @@ fun QueueReportsPanel(restaurant: Restaurant) {
         }
         Text(
             if (restaurant.requiresOnSiteReport) {
-                "Reports require location within 250 m. Share the same queue-line label as other customers. One report per restaurant every 15 minutes."
+                "Reports require location within 250 m. Share the same queue-line label as other customers. " +
+                    "One report per restaurant every 15 minutes, up to $MAX_REPORTS_PER_DAY a day and " +
+                    "$MAX_REPORTS_PER_WEEK a week."
             } else {
                 "No location check for this demo restaurant. Wait estimates need two recent reports on the same queue line."
             },
