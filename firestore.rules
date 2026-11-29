@@ -229,6 +229,7 @@ service cloud.firestore {
     function validQueueReport(reportId) {
       let restaurantId = request.resource.data.restaurantId;
       let rateLimitPath = /databases/$(database)/documents/queueReportRateLimits/$(request.auth.uid)/restaurants/$(restaurantId);
+      let totalsPath = /databases/$(database)/documents/queueReportRateLimits/$(request.auth.uid)/totals/current;
       return signedIn()
         && notSuspended()
         && request.resource.data.keys().hasOnly([
@@ -252,7 +253,9 @@ service cloud.firestore {
         && request.resource.data.currentTicketNumber <= request.resource.data.ticketNumber
         && existsAfter(rateLimitPath)
         && getAfter(rateLimitPath).data.reportId == reportId
-        && getAfter(rateLimitPath).data.lastReportedAt == request.time;
+        && getAfter(rateLimitPath).data.lastReportedAt == request.time
+        && existsAfter(totalsPath)
+        && getAfter(totalsPath).data.reportId == reportId;
     }
 
     match /queueReports/{reportId} {
@@ -279,6 +282,35 @@ service cloud.firestore {
       allow create: if validRateLimitWrite();
       allow update: if validRateLimitWrite()
         && request.time >= resource.data.lastReportedAt + duration.value(15, 'm');
+      allow delete: if false;
+    }
+
+    // Daily and weekly report caps per user (all restaurants), by Hong Kong day (UTC+8).
+    // Keep the limits below (10 per day, 30 per week) in sync with QueueReportsPanel.kt.
+    match /queueReportRateLimits/{userId}/totals/{docId} {
+      function validTotalsWrite() {
+        let d = request.resource.data;
+        let today = math.floor((request.time.toMillis() + 28800000) / 86400000);
+        let week = math.floor((today + 3) / 7);
+        let priorDay = resource == null ? 0
+          : (resource.data.dayKey == today ? resource.data.dayCount : 0);
+        let priorWeek = resource == null ? 0
+          : (resource.data.weekKey == week ? resource.data.weekCount : 0);
+        return signedIn()
+          && request.auth.uid == userId
+          && docId == 'current'
+          && d.keys().hasOnly(['reportId', 'dayKey', 'dayCount', 'weekKey', 'weekCount'])
+          && d.reportId is string
+          && d.dayKey == today
+          && d.weekKey == week
+          && d.dayCount == priorDay + 1
+          && d.dayCount <= 10
+          && d.weekCount == priorWeek + 1
+          && d.weekCount <= 30;
+      }
+
+      allow read: if signedIn() && request.auth.uid == userId;
+      allow create, update: if validTotalsWrite();
       allow delete: if false;
     }
 
