@@ -31,6 +31,9 @@ import coil.compose.AsyncImage
 import com.google.android.gms.tasks.Task
 import com.google.android.libraries.places.api.Places
 import com.google.android.libraries.places.api.model.PhotoMetadata
+import com.google.android.libraries.places.api.model.Place
+import com.google.android.libraries.places.api.net.FetchPlaceRequest
+import com.google.android.libraries.places.api.net.FetchPlaceResponse
 import com.google.android.libraries.places.api.net.FetchResolvedPhotoUriRequest
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -38,27 +41,51 @@ import kotlin.coroutines.resume
 @Composable
 fun GooglePlacePhoto(
     metadata: PhotoMetadata?,
+    placeId: String? = null,
     modifier: Modifier = Modifier,
     emoji: String = "🍜",
     label: String = "Restaurant photo"
 ) {
     val context = LocalContext.current
-    var photoUri by remember(metadata) { mutableStateOf<Uri?>(null) }
-    var imageLoaded by remember(metadata) { mutableStateOf(false) }
-    var failed by remember(metadata) { mutableStateOf(false) }
+    var resolvedMetadata by remember(metadata, placeId) { mutableStateOf(metadata) }
+    var photoUri by remember(metadata, placeId) { mutableStateOf<Uri?>(null) }
+    var imageLoaded by remember(metadata, placeId) { mutableStateOf(false) }
+    var loading by remember(metadata, placeId) { mutableStateOf(metadata == null && placeId != null) }
+    var failed by remember(metadata, placeId) { mutableStateOf(false) }
 
-    LaunchedEffect(metadata) {
+    LaunchedEffect(metadata, placeId) {
+        resolvedMetadata = metadata
         photoUri = null
         imageLoaded = false
+        loading = metadata == null && placeId != null
         failed = false
-        if (metadata == null) return@LaunchedEffect
+        var photoMetadata = metadata
+        if (photoMetadata == null) {
+            val id = placeId ?: return@LaunchedEffect
+            if (!Places.isInitialized()) {
+                loading = false
+                failed = true
+                return@LaunchedEffect
+            }
+            val details = Places.createClient(context).fetchPlace(
+                FetchPlaceRequest.newInstance(id, listOf(Place.Field.PHOTO_METADATAS))
+            ).awaitPhotoMetadata()
+            photoMetadata = details.getOrElse {
+                loading = false
+                failed = true
+                return@LaunchedEffect
+            }
+            resolvedMetadata = photoMetadata
+            loading = false
+            if (photoMetadata == null) return@LaunchedEffect
+        }
         if (!Places.isInitialized()) {
             failed = true
             return@LaunchedEffect
         }
 
         val result = Places.createClient(context).fetchResolvedPhotoUri(
-            FetchResolvedPhotoUriRequest.builder(metadata).setMaxWidth(900).build()
+            FetchResolvedPhotoUriRequest.builder(photoMetadata).setMaxWidth(900).build()
         ).awaitUri()
         result.onSuccess { uri ->
             if (uri == null) failed = true else photoUri = uri
@@ -72,7 +99,11 @@ fun GooglePlacePhoto(
             RestaurantPhotoPlaceholder(
                 Modifier.fillMaxSize(),
                 emoji = emoji,
-                label = if (failed) "Photo unavailable" else if (metadata == null) label else "Loading photo…"
+                label = if (failed) "Photo unavailable" else if (loading || resolvedMetadata != null) {
+                    "Loading photo…"
+                } else {
+                    label
+                }
             )
         } else {
             AsyncImage(
@@ -84,7 +115,7 @@ fun GooglePlacePhoto(
                 onError = { failed = true }
             )
             if (imageLoaded) {
-                val attribution = metadata?.attributions.orEmpty()
+                val attribution = resolvedMetadata?.attributions.orEmpty()
                 Surface(
                     Modifier.align(Alignment.BottomStart).padding(10.dp),
                     color = Color.White.copy(alpha = 0.92f),
@@ -134,6 +165,17 @@ private suspend fun Task<com.google.android.libraries.places.api.net.FetchResolv
     suspendCancellableCoroutine { continuation ->
         addOnSuccessListener { response ->
             if (continuation.isActive) continuation.resume(Result.success(response.uri))
+        }.addOnFailureListener { exception ->
+            if (continuation.isActive) continuation.resume(Result.failure(exception))
+        }
+    }
+
+private suspend fun Task<FetchPlaceResponse>.awaitPhotoMetadata(): Result<PhotoMetadata?> =
+    suspendCancellableCoroutine { continuation ->
+        addOnSuccessListener { response ->
+            if (continuation.isActive) {
+                continuation.resume(Result.success(response.place.photoMetadatas?.firstOrNull()))
+            }
         }.addOnFailureListener { exception ->
             if (continuation.isActive) continuation.resume(Result.failure(exception))
         }

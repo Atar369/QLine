@@ -40,7 +40,7 @@ Signed-in customers can submit queue-line ticket updates for any restaurant whil
 
 Official queue state is stored in `queues`, and tickets in `tickets`. The queue's `waitingNumbers` field lets customers see their position without reading other customers' ticket documents. A retains the existing queue document ID; B and C use separate queue documents, and tickets record their selected line. Existing single-line queues and tickets remain readable without migration.
 
-When a Google Places result includes a photo, QLine loads it in the restaurant list and detail screen and displays the returned photo attribution. Configure the Maps/Places API key and enable Places API (New) to use this feature; demo listings and Places results without photos continue to use an illustrated placeholder.
+When a Google Places result includes a photo, QLine loads it in the restaurant list and detail screen and displays the returned photo attribution. If nearby search omits photo metadata, QLine requests it from Place Details; this can add billable Places requests. Configure the Maps/Places API key and enable Places API (New) to use this feature; demo listings and Places without photos continue to use an illustrated placeholder.
 
 ## Demo content
 
