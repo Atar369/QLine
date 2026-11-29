@@ -43,9 +43,9 @@ class QueueFeaturesTest {
 
     @Test
     fun tuningIgnoresIdleGapsAndBlendsNormalOnes() {
-        val now = 100 * 60_000L
+        val now = 400 * 60_000L
         assertEquals(5L, tunedMinutesPerPerson(5, null, now))
-        assertEquals(5L, tunedMinutesPerPerson(5, now - 90 * 60_000L, now))
+        assertEquals(5L, tunedMinutesPerPerson(5, now - 300 * 60_000L, now))
         assertEquals(7L, tunedMinutesPerPerson(5, now - 9 * 60_000L, now))
     }
 

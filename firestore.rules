@@ -91,7 +91,7 @@ service cloud.firestore {
         && request.resource.data.get('queueLine', line) == line
         && request.resource.data.minutesPerPerson is int
         && request.resource.data.minutesPerPerson >= 1
-        && request.resource.data.minutesPerPerson <= 60
+        && request.resource.data.minutesPerPerson <= 240
         && request.resource.data.currentTicketNumber == 0
         && request.resource.data.nextTicketNumber == 2
         && request.resource.data.waitingNumbers == [1]

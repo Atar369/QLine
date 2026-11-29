@@ -6,7 +6,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.roundToLong
 
-private const val MAX_TUNING_GAP_MINUTES = 60.0
+private const val MAX_TUNING_GAP_MINUTES = 240.0
 private const val MIN_TUNING_GAP_MINUTES = 0.5
 
 /**
@@ -17,7 +17,7 @@ fun tunedMinutesPerPerson(current: Long, lastCalledAtMillis: Long?, nowMillis: L
     if (lastCalledAtMillis == null) return current
     val gapMinutes = (nowMillis - lastCalledAtMillis) / 60_000.0
     if (gapMinutes < MIN_TUNING_GAP_MINUTES || gapMinutes > MAX_TUNING_GAP_MINUTES) return current
-    return ((current + gapMinutes) / 2.0).roundToLong().coerceIn(1L, 60L)
+    return ((current + gapMinutes) / 2.0).roundToLong().coerceIn(1L, 240L)
 }
 
 /** One record per called ticket, written by staff so the dashboard survives ticket reuse. */
