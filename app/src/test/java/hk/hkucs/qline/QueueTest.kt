@@ -28,6 +28,13 @@ class QueueTest {
     }
 
     @Test
+    fun estimatedServiceTimeIsPersistedForCustomerEtas() {
+        val queue = Queue.seed("Harbour Grill").copy(minutesPerPerson = 7)
+
+        assertEquals(7L, queue.toMap()["minutesPerPerson"])
+    }
+
+    @Test
     fun peopleAheadCountsOnlyWaitingNumbersAfterCurrentTicket() {
         val queue = Queue.seed("Harbour Grill").copy(
             currentTicketNumber = 2,

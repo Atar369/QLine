@@ -6,6 +6,16 @@ import org.junit.Test
 
 class DemoDataTest {
     @Test
+    fun restaurantDemoIsAnOfficialQueuePartner() {
+        val restaurant = DemoData.restaurants.single {
+            it.id == DemoData.PARTNER_DEMO_RESTAURANT_ID
+        }
+
+        assertTrue(restaurant.isPartner)
+        assertTrue(restaurant.name.contains("Demo"))
+    }
+
+    @Test
     fun reportDemoRestaurantDoesNotRequireOnSiteLocation() {
         val restaurant = DemoData.restaurants.single {
             it.id == DemoData.REPORT_DEMO_RESTAURANT_ID
