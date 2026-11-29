@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -89,8 +90,18 @@ private fun SignInScreen(auth: FirebaseAuth) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var isSignUp by remember { mutableStateOf(false) }
+    var isRestaurantSignIn by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    fun signIn(emailAddress: String, passwordValue: String) {
+        busy = true
+        auth.signInWithEmailAndPassword(emailAddress.trim(), passwordValue)
+            .addOnCompleteListener {
+                busy = false
+                if (!it.isSuccessful) error = it.exception?.localizedMessage ?: "Could not sign in."
+            }
+    }
 
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
@@ -99,11 +110,28 @@ private fun SignInScreen(auth: FirebaseAuth) {
     ) {
         BrandMark()
         Spacer(Modifier.height(30.dp))
-        Text("HONG KONG, ONE BITE AT A TIME", color = Paprika, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        Text(
+            if (isRestaurantSignIn) "QLine RESTAURANT CONSOLE" else "HONG KONG, ONE BITE AT A TIME",
+            color = Paprika,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold
+        )
         Spacer(Modifier.height(8.dp))
-        Text("Good food.\nNo long waits.", style = MaterialTheme.typography.headlineLarge, color = Ink, fontWeight = FontWeight.Bold)
+        Text(
+            if (isRestaurantSignIn) "Your queue.\nAlways in sync." else "Good food.\nNo long waits.",
+            style = MaterialTheme.typography.headlineLarge,
+            color = Ink,
+            fontWeight = FontWeight.Bold
+        )
         Spacer(Modifier.height(10.dp))
-        Text("Find your next favorite table and keep your place in line, all in one lovely little app.", color = Muted)
+        Text(
+            if (isRestaurantSignIn) {
+                "Manage your live guest queue. Restaurant accounts are issued by QLine; contact the app developer for access."
+            } else {
+                "Find your next favorite table and keep your place in line, all in one lovely little app."
+            },
+            color = Muted
+        )
         Spacer(Modifier.height(22.dp))
         RestaurantPhotoPlaceholder(
             Modifier.fillMaxWidth().height(142.dp),
@@ -134,11 +162,14 @@ private fun SignInScreen(auth: FirebaseAuth) {
                     error = "Enter an email and a password with at least 6 characters."
                 } else {
                     busy = true
-                    val task = if (isSignUp) auth.createUserWithEmailAndPassword(email.trim(), password)
-                    else auth.signInWithEmailAndPassword(email.trim(), password)
-                    task.addOnCompleteListener {
-                        busy = false
-                        if (!it.isSuccessful) error = it.exception?.localizedMessage ?: "Could not sign in."
+                    if (isSignUp && !isRestaurantSignIn) {
+                        auth.createUserWithEmailAndPassword(email.trim(), password)
+                            .addOnCompleteListener {
+                                busy = false
+                                if (!it.isSuccessful) error = it.exception?.localizedMessage ?: "Could not create account."
+                            }
+                    } else {
+                        signIn(email, password)
                     }
                 }
             },
@@ -148,33 +179,78 @@ private fun SignInScreen(auth: FirebaseAuth) {
             colors = ButtonDefaults.buttonColors(containerColor = Teal)
         ) {
             if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-            else Text(if (isSignUp) "Create account" else "Sign in", fontWeight = FontWeight.SemiBold)
+            else Text(
+                when {
+                    isRestaurantSignIn -> "Sign in to restaurant console"
+                    isSignUp -> "Create account"
+                    else -> "Sign in"
+                },
+                fontWeight = FontWeight.SemiBold
+            )
         }
-        Spacer(Modifier.height(12.dp))
-        OutlinedButton(
-            onClick = { isSignUp = !isSignUp; error = null },
-            modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(16.dp)
-        ) {
-            Text(if (isSignUp) "Already have an account? Sign in" else "New to QLine? Create an account")
+        if (!isRestaurantSignIn) {
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = { isSignUp = !isSignUp; error = null },
+                modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(16.dp)
+            ) {
+                Text(if (isSignUp) "Already have an account? Sign in" else "New to QLine? Create an account")
+            }
+        } else {
+            Spacer(Modifier.height(8.dp))
+            TextButton(
+                onClick = { isRestaurantSignIn = false; isSignUp = false; error = null },
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            ) { Text("Back to customer sign in") }
         }
         Spacer(Modifier.height(8.dp))
         OutlinedButton(
             onClick = {
-                busy = true
-                auth.signInAnonymously().addOnCompleteListener {
-                    busy = false
-                    if (!it.isSuccessful) {
-                        error = "Demo sign-in is unavailable. Enable Anonymous authentication in Firebase."
-                    }
-                }
+                error = null
+                signIn(DemoData.RESTAURANT_DEMO_EMAIL, DemoData.RESTAURANT_DEMO_PASSWORD)
             },
             modifier = Modifier.fillMaxWidth().height(50.dp),
             enabled = !busy,
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Ink)
-        ) { Text("Continue as demo") }
+        ) { Text("Try restaurant demo account") }
+        Text(
+            "${DemoData.RESTAURANT_DEMO_EMAIL} · ${DemoData.RESTAURANT_DEMO_PASSWORD}",
+            Modifier.align(Alignment.CenterHorizontally),
+            color = Muted,
+            style = MaterialTheme.typography.labelSmall
+        )
+        if (!isRestaurantSignIn) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = {
+                    busy = true
+                    auth.signInAnonymously().addOnCompleteListener {
+                        busy = false
+                        if (!it.isSuccessful) {
+                            error = "Demo sign-in is unavailable. Enable Anonymous authentication in Firebase."
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                enabled = !busy,
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Ink)
+            ) { Text("Continue as customer demo") }
+        }
+        if (!isRestaurantSignIn) {
+            Spacer(Modifier.height(8.dp))
+            TextButton(
+                onClick = { isRestaurantSignIn = true; isSignUp = false; error = null },
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            ) { Text("Restaurant team sign in") }
+        }
         Spacer(Modifier.height(20.dp))
-        Text("Your place in line updates live.", Modifier.align(Alignment.CenterHorizontally), color = Muted)
+        Text(
+            if (isRestaurantSignIn) "Restaurant access is provisioned by QLine." else "Your place in line updates live.",
+            Modifier.align(Alignment.CenterHorizontally),
+            color = Muted
+        )
     }
 }
 
@@ -278,7 +354,7 @@ private fun QueueHome(email: String?, uid: String, auth: FirebaseAuth) {
             } else if (membershipError != null) {
                 Text(membershipError!!, color = MaterialTheme.colorScheme.error)
             } else if (membership != null) {
-                Text("Approved staff account", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("Restaurant account", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("Staff tools are limited to restaurants assigned by QLine.", color = Muted)
                 if (staffRestaurants.isEmpty() && partnerError == null) {
                     Text("No active partner restaurant is assigned to this account.", color = Muted)
@@ -527,26 +603,67 @@ private fun StaffPanel(restaurant: Restaurant) {
     val next = tickets.filter { it.status == Ticket.WAITING && it.number > current }.minByOrNull { it.number }
     val waitingCount = tickets.count { it.status == Ticket.WAITING }
     val isOpen = queue?.isOpen ?: true
+    val minutesPerPerson = queue?.minutesPerPerson ?: 5L
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("RESTAURANT OPERATIONS", color = Paprika, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text("Live queue dashboard", color = Ink, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text("Changes appear instantly for guests holding a QLine ticket.", color = Muted)
+        }
         queueError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         ticketError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(24.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = Ink), shape = RoundedCornerShape(24.dp)) {
             Column(Modifier.fillMaxWidth().padding(22.dp)) {
-                Text(restaurant.name, color = Muted, style = MaterialTheme.typography.labelLarge)
+                Text(restaurant.name, color = Color(0xFFB7C7D8), style = MaterialTheme.typography.labelLarge)
                 Spacer(Modifier.height(12.dp))
-                Text(if (isOpen) "Accepting guests" else "Queue paused", color = if (isOpen) Teal else Muted, fontWeight = FontWeight.SemiBold)
+                Text(if (isOpen) "Accepting guests" else "Queue paused", color = if (isOpen) Color(0xFF9BC7B1) else Color(0xFFB7C7D8), fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(12.dp))
-                Text("Current ticket", color = Muted)
-                Text(serving?.let { numberLabel(it.number) } ?: "—", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = Ink)
-                HorizontalDivider(Modifier.padding(vertical = 18.dp), color = Line)
+                Text("Current ticket", color = Color(0xFFB7C7D8))
+                Text(serving?.let { numberLabel(it.number) } ?: "—", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = Color.White)
+                HorizontalDivider(Modifier.padding(vertical = 18.dp), color = Color(0xFF526477))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Up next", color = Muted)
-                        Text(next?.let { numberLabel(it.number) } ?: "No one waiting", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        Text("Up next", color = Color(0xFFB7C7D8))
+                        Text(next?.let { numberLabel(it.number) } ?: "No one waiting", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = Color.White)
                     }
-                    Text("$waitingCount waiting", color = Muted, style = MaterialTheme.typography.labelMedium)
+                    Text("$waitingCount waiting", color = Color(0xFFB7C7D8), style = MaterialTheme.typography.labelMedium)
                 }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(20.dp)) {
+            Row(
+                Modifier.fillMaxWidth().padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Estimated service time", color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text("Minutes per guest · updates customer ETAs", color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+                OutlinedButton(
+                    onClick = {
+                        busy = true
+                        setMinutesPerPerson(restaurant, minutesPerPerson - 1) { error ->
+                            busy = false
+                            message = error ?: "Estimated service time updated."
+                        }
+                    },
+                    enabled = !busy && minutesPerPerson > 1,
+                    contentPadding = ButtonDefaults.ContentPadding
+                ) { Text("−") }
+                Text("$minutesPerPerson", color = Ink, fontWeight = FontWeight.Bold)
+                OutlinedButton(
+                    onClick = {
+                        busy = true
+                        setMinutesPerPerson(restaurant, minutesPerPerson + 1) { error ->
+                            busy = false
+                            message = error ?: "Estimated service time updated."
+                        }
+                    },
+                    enabled = !busy && minutesPerPerson < 60,
+                    contentPadding = ButtonDefaults.ContentPadding
+                ) { Text("+") }
             }
         }
         Button(
@@ -747,6 +864,25 @@ private fun setQueueOpen(restaurant: Restaurant, isOpen: Boolean, callback: (Str
         null
     }.addOnSuccessListener { callback(null) }
         .addOnFailureListener { callback("Could not update queue: ${it.localizedMessage ?: "try again."}") }
+}
+
+private fun setMinutesPerPerson(restaurant: Restaurant, minutes: Long, callback: (String?) -> Unit) {
+    if (minutes !in 1L..60L) {
+        callback("Estimated service time must be between 1 and 60 minutes.")
+        return
+    }
+    val queueRef = db.collection("queues").document(restaurant.id)
+    db.runTransaction { transaction ->
+        val snapshot = transaction.get(queueRef)
+        val queue = snapshot.toObject(Queue::class.java) ?: Queue.seed(restaurant.name)
+        if (snapshot.exists()) {
+            transaction.update(queueRef, "minutesPerPerson", minutes)
+        } else {
+            transaction.set(queueRef, queue.copy(minutesPerPerson = minutes).toMap())
+        }
+        null
+    }.addOnSuccessListener { callback(null) }
+        .addOnFailureListener { callback("Could not update estimated service time: ${it.localizedMessage ?: "try again."}") }
 }
 
 private fun numberLabel(number: Long) = if (number == 0L) "—" else number.toString().padStart(3, '0')

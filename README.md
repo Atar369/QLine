@@ -14,9 +14,25 @@ QLine is a restaurant queue app built with Kotlin, Jetpack Compose, Firebase, Go
 
 The map uses the device's location only after the customer taps **Use my location** and grants permission. Without permission, customers can move the map manually; the initial search area is Hong Kong.
 
+## Restaurant demo account
+
+The login screen includes a restaurant-console sign-in and a demo shortcut:
+
+- Email: `demo-restaurant@qline.app`
+- Password: `qline-demo-2026`
+
+These are public demo credentials, not a production account. To enable them in a demo Firebase project:
+
+1. Enable Email/Password sign-in in Firebase Authentication and create the demo user above.
+2. In Firestore, create `partnerRestaurants/demo-harbour-noodle` with `name: "Harbour Noodle Demo"`, `cuisine: "Noodles"`, `address: "Demo restaurant · Central, Hong Kong"`, `latitude: 22.3000`, `longitude: 114.1650`, and `active: true`.
+3. Create `staffMemberships/{demo-user-uid}` with `restaurantIds: ["demo-harbour-noodle"]`, using the new Authentication user's UID.
+4. Deploy the Firestore rules. The demo restaurant then appears to customers as an official partner; staff can call the next ticket, pause or open the queue, reset it, and adjust the estimated minutes per guest. Queue and ticket changes are shared live with customer sessions.
+
+Use a separate Firebase project for public demonstrations. Anyone with these credentials can operate the demo queue. Restaurant accounts cannot be registered in the app; QLine staff must create the Authentication account and grant its restaurant membership.
+
 ## Partner and staff provisioning
 
-Only active restaurants in `partnerRestaurants` can use the official queue. Create a document whose ID is the restaurant's Google Place ID and whose fields include `name`, `cuisine`, `address`, `latitude`, `longitude`, and `active: true`. Staff accounts must first be created in Firebase Authentication. Then create `staffMemberships/{uid}` with a `restaurantIds` string array containing only approved partner document IDs. These documents can only be provisioned by trusted Firebase Console/Admin SDK access; the app cannot grant staff access. A staff account sees only its assigned partner restaurants and queue controls.
+Only active restaurants in `partnerRestaurants` can use the official queue. Create a document whose ID is the restaurant's Google Place ID (the built-in demo uses `demo-harbour-noodle`) and whose fields include `name`, `cuisine`, `address`, `latitude`, `longitude`, and `active: true`. Staff accounts must first be created in Firebase Authentication. Then create `staffMemberships/{uid}` with a `restaurantIds` string array containing only approved partner document IDs. These documents can only be provisioned by trusted Firebase Console/Admin SDK access; the app cannot grant staff access. A staff account sees only its assigned partner restaurants and queue controls.
 
 ## Queue reports
 

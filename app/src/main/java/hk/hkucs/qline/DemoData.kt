@@ -5,6 +5,9 @@ import java.util.Date
 
 object DemoData {
     const val REPORT_DEMO_RESTAURANT_ID = "demo-report-kitchen"
+    const val PARTNER_DEMO_RESTAURANT_ID = "demo-harbour-noodle"
+    const val RESTAURANT_DEMO_EMAIL = "demo-restaurant@qline.app"
+    const val RESTAURANT_DEMO_PASSWORD = "qline-demo-2026"
 
     val restaurants = listOf(
         Restaurant(
@@ -50,6 +53,15 @@ object DemoData {
             isPartner = false,
             rating = 4.5,
             ratingCount = 618
+        ),
+        Restaurant(
+            id = PARTNER_DEMO_RESTAURANT_ID,
+            name = "Harbour Noodle Demo",
+            cuisine = "Noodles",
+            address = "Demo restaurant · Central, Hong Kong",
+            latitude = 22.3000,
+            longitude = 114.1650,
+            isPartner = true
         ),
         Restaurant(
             id = REPORT_DEMO_RESTAURANT_ID,
