@@ -2,6 +2,7 @@ package hk.hkucs.qline
 
 import com.google.firebase.Timestamp
 import java.util.Locale
+import kotlin.math.roundToInt
 
 internal const val REPORT_VERDICT_WINDOW_MILLIS = 2 * 60 * 60 * 1000L
 internal const val FLAGS_BEFORE_SUSPENSION = 3
@@ -20,7 +21,7 @@ data class ReportVerdict(
 )
 
 data class ReporterAccuracy(val consistent: Int, val judged: Int) {
-    val percent: Int get() = if (judged == 0) 0 else (consistent * 100 + judged / 2) / judged
+    val percent: Int get() = if (judged == 0) 0 else (consistent * 100.0 / judged).roundToInt()
     val isEstablished: Boolean get() = judged >= MIN_JUDGED_FOR_ACCURACY
 
     fun label(): String =
