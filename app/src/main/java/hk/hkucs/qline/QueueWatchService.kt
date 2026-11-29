@@ -1,6 +1,7 @@
 package hk.hkucs.qline
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -94,6 +95,7 @@ class QueueWatchService : Service() {
         }
     }
 
+    @SuppressLint("MissingPermission")
     private fun refresh() {
         if (tickets.isEmpty()) {
             stopWatching()
@@ -108,6 +110,7 @@ class QueueWatchService : Service() {
         }
     }
 
+    @SuppressLint("MissingPermission")
     private fun deliverAlerts(view: TicketView) {
         val queue = view.queue ?: return
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -240,7 +243,6 @@ class QueueWatchService : Service() {
         }
 
         fun createChannels(context: Context) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
             val manager = context.getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(
                 NotificationChannel(STATUS_CHANNEL, "Your place in line", NotificationManager.IMPORTANCE_LOW).apply {
