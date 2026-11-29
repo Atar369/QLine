@@ -6,6 +6,7 @@ import java.util.Date
 object DemoData {
     const val REPORT_DEMO_RESTAURANT_ID = "demo-report-kitchen"
     const val PARTNER_DEMO_RESTAURANT_ID = "demo-harbour-noodle"
+    const val PARTNER_DEMO_CLOSING_TIME = "23:00"
     const val RESTAURANT_DEMO_EMAIL = "demo-restaurant@qline.app"
     const val RESTAURANT_DEMO_PASSWORD = "qline-demo-2026"
 
@@ -62,7 +63,8 @@ object DemoData {
             latitude = 22.3000,
             longitude = 114.1650,
             isPartner = true,
-            queueLines = Queue.SUPPORTED_LINES
+            queueLines = Queue.SUPPORTED_LINES,
+            closingTime = PARTNER_DEMO_CLOSING_TIME
         ),
         Restaurant(
             id = REPORT_DEMO_RESTAURANT_ID,

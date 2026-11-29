@@ -1,0 +1,89 @@
+package hk.hkucs.qline
+
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+enum class QueueAvailabilityStatus { UNRESTRICTED, OPEN, STOPPED, CLOSED }
+
+data class QueueAvailability(
+    val status: QueueAvailabilityStatus,
+    val stopsAt: LocalTime? = null,
+    val closesAt: LocalTime? = null
+) {
+    val acceptsWalkIns: Boolean
+        get() = status == QueueAvailabilityStatus.UNRESTRICTED || status == QueueAvailabilityStatus.OPEN
+
+    fun message(): String? {
+        val stop = stopsAt?.let(::formatClock)
+        val close = closesAt?.let(::formatClock)
+        return when (status) {
+            QueueAvailabilityStatus.UNRESTRICTED -> null
+            QueueAvailabilityStatus.OPEN -> "Walk-in queue stops at $stop; the restaurant closes at $close."
+            QueueAvailabilityStatus.STOPPED ->
+                "The walk-in queue stopped at $stop so everyone in line can be seated before closing at $close."
+            QueueAvailabilityStatus.CLOSED -> "This restaurant is closed right now."
+        }
+    }
+}
+
+object QueueSchedule {
+    const val DEFAULT_STOP_MINUTES_BEFORE_CLOSE = 60
+    private const val EARLY_MORNING_CLOSE_HOUR = 6
+    val HONG_KONG: ZoneId = ZoneId.of("Asia/Hong_Kong")
+
+    fun availability(
+        restaurant: Restaurant,
+        nowMillis: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = HONG_KONG
+    ): QueueAvailability {
+        val now = Instant.ofEpochMilli(nowMillis).atZone(zoneId).toLocalDateTime()
+        val closeAt = closeDateTime(restaurant, now) ?: return QueueAvailability(QueueAvailabilityStatus.UNRESTRICTED)
+        return evaluate(now, closeAt, restaurant.queueStopMinutesBeforeClose)
+    }
+
+    private fun evaluate(now: LocalDateTime, closeAt: LocalDateTime, stopMinutes: Int): QueueAvailability {
+        val stopAt = closeAt.minusMinutes(stopMinutes.toLong())
+        val status = when {
+            now >= closeAt -> QueueAvailabilityStatus.CLOSED
+            now >= stopAt -> QueueAvailabilityStatus.STOPPED
+            else -> QueueAvailabilityStatus.OPEN
+        }
+        return QueueAvailability(status, stopAt.toLocalTime(), closeAt.toLocalTime())
+    }
+
+    // Null means no schedule is known; a time <= now means the restaurant is outside its opening hours.
+    private fun closeDateTime(restaurant: Restaurant, now: LocalDateTime): LocalDateTime? {
+        restaurant.closingTime?.let { raw ->
+            val closes = runCatching { LocalTime.parse(raw) }.getOrNull() ?: return@let
+            val earlyClose = closes.hour < EARLY_MORNING_CLOSE_HOUR
+            val day = if (earlyClose && now.toLocalTime() >= closes) now.toLocalDate().plusDays(1) else now.toLocalDate()
+            return LocalDateTime.of(day, closes)
+        }
+        if (restaurant.openingPeriods.isEmpty()) return null
+        val activeClose = (0L..1L).asSequence().flatMap { daysAgo ->
+            val date = now.toLocalDate().minusDays(daysAgo)
+            restaurant.openingPeriods.asSequence()
+                .filter { it.openDayOfWeek == date.dayOfWeek.value }
+                .mapNotNull { period ->
+                    val opensAt = LocalDateTime.of(date, minuteOfDay(period.openMinuteOfDay))
+                    val closeDays = (period.closeDayOfWeek - period.openDayOfWeek + 7) % 7
+                    val closeDate = date.plusDays(
+                        if (closeDays == 0 && period.closeMinuteOfDay <= period.openMinuteOfDay) 1 else closeDays.toLong()
+                    )
+                    val closesAt = LocalDateTime.of(closeDate, minuteOfDay(period.closeMinuteOfDay))
+                    closesAt.takeIf { now >= opensAt && now < closesAt }
+                }
+        }.minOrNull()
+        // Outside every opening period: report as closed.
+        return activeClose ?: now
+    }
+
+    private fun minuteOfDay(minutes: Int) = LocalTime.of((minutes / 60) % 24, minutes % 60)
+}
+
+internal fun formatClock(time: LocalTime): String =
+    time.format(DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH))

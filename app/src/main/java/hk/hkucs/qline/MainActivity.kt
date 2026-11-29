@@ -35,11 +35,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,10 +50,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.android.libraries.places.api.Places
 import hk.hkucs.qline.ui.theme.QLineTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val db: FirebaseFirestore get() = FirebaseFirestore.getInstance()
 
@@ -268,6 +274,7 @@ private fun QueueHome(email: String?, uid: String, auth: FirebaseAuth) {
     var selectedCustomerRestaurant by remember(uid) { mutableStateOf<Restaurant?>(null) }
     var mapTouchActive by remember(uid) { mutableStateOf(false) }
     val pageScrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
 
     DisposableEffect(uid) {
         val registration = db.collection("staffMemberships").document(uid)
@@ -380,6 +387,14 @@ private fun QueueHome(email: String?, uid: String, auth: FirebaseAuth) {
                 }
             } else {
                 CustomerWelcome()
+                QueueNotificationsEffect(uid)
+                SavedRestaurantsPanel(uid) { saved ->
+                    selectedCustomerRestaurant = saved
+                    scope.launch {
+                        delay(200)
+                        pageScrollState.animateScrollTo(pageScrollState.maxValue)
+                    }
+                }
                 partnerError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 NearbyRestaurantsMap(
                     partners = partners,
@@ -387,7 +402,7 @@ private fun QueueHome(email: String?, uid: String, auth: FirebaseAuth) {
                     onMapTouchChanged = { mapTouchActive = it }
                 )
                 selectedCustomerRestaurant?.let { restaurant ->
-                    RestaurantDetails(restaurant) {
+                    RestaurantDetails(restaurant, uid) {
                         if (restaurant.isPartner) CustomerPanel(restaurant)
                         QueueReportsPanel(restaurant)
                     }
@@ -436,7 +451,7 @@ private fun CustomerWelcome() {
 }
 
 @Composable
-private fun RestaurantDetails(restaurant: Restaurant, content: @Composable () -> Unit) {
+private fun RestaurantDetails(restaurant: Restaurant, uid: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         GooglePlacePhoto(
             metadata = restaurant.photoMetadata,
@@ -446,8 +461,16 @@ private fun RestaurantDetails(restaurant: Restaurant, content: @Composable () ->
         )
         Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(24.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(restaurant.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(restaurant.cuisine, color = Muted)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        restaurant.name,
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    FavoriteButton(uid, restaurant)
+                }
+                Text(restaurant.foodCategory.displayLabel, color = Muted)
                 Text(restaurant.address, color = Muted)
                 Text(
                     if (restaurant.isPartner) "Official QLine partner" else "Community queue reports only",
@@ -472,8 +495,17 @@ private fun CustomerPanel(restaurant: Restaurant) {
     var ticketError by remember(restaurant.id) { mutableStateOf<String?>(null) }
     var status by remember(restaurant.id) { mutableStateOf<String?>(null) }
     var busy by remember(restaurant.id) { mutableStateOf(false) }
+    var partySize by remember(restaurant.id) { mutableStateOf(2L) }
+    var clockMillis by remember(restaurant.id) { mutableStateOf(System.currentTimeMillis()) }
     val user = FirebaseAuth.getInstance().currentUser
     val uid = user?.uid ?: return
+
+    LaunchedEffect(restaurant.id) {
+        while (true) {
+            clockMillis = System.currentTimeMillis()
+            delay(30_000)
+        }
+    }
 
     DisposableEffect(restaurant.id, uid, selectedLine) {
         val queueReg = db.collection("queues")
@@ -506,6 +538,8 @@ private fun CustomerPanel(restaurant: Restaurant) {
     val ahead = mine?.let { queue?.peopleAheadOf(it.number) ?: 0 } ?: 0
     val eta = ahead * (queue?.minutesPerPerson ?: 5)
     val isOpen = queue?.isOpen ?: true
+    val availability = QueueSchedule.availability(restaurant, clockMillis)
+    val canJoin = isOpen && availability.acceptsWalkIns
     val ticket = mine
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -531,7 +565,7 @@ private fun CustomerPanel(restaurant: Restaurant) {
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(Modifier.height(4.dp))
-                Text(restaurant.cuisine, color = Color(0xFFB7C7D8))
+                Text(restaurant.foodCategory.displayLabel, color = Color(0xFFB7C7D8))
                 Spacer(Modifier.height(22.dp))
                 Text("NOW SERVING", color = Color(0xFFB7C7D8), style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(3.dp))
@@ -553,9 +587,19 @@ private fun CustomerPanel(restaurant: Restaurant) {
                             else "You’re in Line ${ticket.queueLine}",
                             color = Ink, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(4.dp))
+                        val called = ticket.status == Ticket.CALLED || ticket.number == current
+                        val minutesSinceCall = ticket.calledAt?.let {
+                            ((clockMillis - it.toDate().time) / 60_000L).coerceAtLeast(0L)
+                        }
                         Text(
-                            if (ticket.status == Ticket.CALLED || ticket.number == current) "Please make your way to the desk."
-                            else "$ahead ${if (ahead == 1) "person" else "people"} ahead · about $eta min",
+                            if (called) {
+                                "Please find the staff at the restaurant within ${Ticket.CALLED_GRACE_MINUTES} minutes" +
+                                    (minutesSinceCall?.let { " (called $it min ago)." } ?: ".") +
+                                    " If you miss your turn, ask the staff to help."
+                            } else {
+                                "$ahead ${if (ahead == 1) "person" else "people"} ahead · about $eta min · " +
+                                    "party of ${ticket.partySize}"
+                            },
                             color = Ink
                         )
                     }
@@ -575,14 +619,39 @@ private fun CustomerPanel(restaurant: Restaurant) {
             }
         } else {
             Text(
-                if (isOpen) "Join the queue to save your place. We’ll keep your estimate up to date."
-                else "This restaurant has paused its queue for now.",
+                when {
+                    !isOpen -> "This restaurant has paused its queue for now."
+                    !availability.acceptsWalkIns -> availability.message().orEmpty()
+                    else -> "Join the queue to save your place. We’ll keep your estimate up to date."
+                },
                 color = Muted
             )
+            if (canJoin && availability.status == QueueAvailabilityStatus.OPEN) {
+                Text(availability.message().orEmpty(), color = Paprika, style = MaterialTheme.typography.labelLarge)
+            }
+            if (canJoin) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Party size", color = Ink, fontWeight = FontWeight.SemiBold)
+                        Text("How many people are dining?", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    OutlinedButton(
+                        onClick = { partySize-- },
+                        enabled = partySize > Ticket.MIN_PARTY_SIZE,
+                        contentPadding = ButtonDefaults.ContentPadding
+                    ) { Text("−") }
+                    Text("$partySize", color = Ink, fontWeight = FontWeight.Bold)
+                    OutlinedButton(
+                        onClick = { partySize++ },
+                        enabled = partySize < Ticket.MAX_PARTY_SIZE,
+                        contentPadding = ButtonDefaults.ContentPadding
+                    ) { Text("+") }
+                }
+            }
             Button(
                 onClick = {
                     busy = true; status = null
-                    takeTicket(restaurant, uid, selectedLine) { result, message ->
+                    takeTicket(restaurant, uid, selectedLine, partySize) { result, message ->
                         busy = false
                         status = message ?: if (result?.alreadyActive == true) {
                             "You already have an active ticket here."
@@ -591,13 +660,17 @@ private fun CustomerPanel(restaurant: Restaurant) {
                         }
                     }
                 },
-                enabled = !busy && isOpen,
+                enabled = !busy && canJoin,
                 modifier = Modifier.fillMaxWidth().height(54.dp),
                 shape = RoundedCornerShape(16.dp)
             ) {
                 if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
                 else Text(
-                    if (isOpen) "Take Line $selectedLine ticket" else "Queue paused",
+                    when {
+                        !isOpen -> "Queue paused"
+                        !availability.acceptsWalkIns -> "Walk-in queue closed"
+                        else -> "Take Line $selectedLine ticket"
+                    },
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -607,7 +680,11 @@ private fun CustomerPanel(restaurant: Restaurant) {
             Column(Modifier.fillMaxWidth().padding(18.dp)) {
                 Text("Enjoy your time nearby", fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(5.dp))
-                Text("Wait anywhere nearby and keep QLine open to see your live position.", color = Muted)
+                Text(
+                    "Wait anywhere nearby. QLine will remind you when you are ${NEAR_ALERT_THRESHOLD} places away " +
+                        "and when you are called, and keeps your position in your notifications.",
+                    color = Muted
+                )
             }
         }
     }
@@ -656,7 +733,17 @@ private fun StaffPanel(restaurant: Restaurant) {
     val isOpen = queue?.isOpen ?: true
     val minutesPerPerson = queue?.minutesPerPerson ?: 5L
 
+    var showDashboard by remember(restaurant.id) { mutableStateOf(false) }
+
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !showDashboard, onClick = { showDashboard = false }, label = { Text("Queue") })
+            FilterChip(selected = showDashboard, onClick = { showDashboard = true }, label = { Text("Dashboard") })
+        }
+        if (showDashboard) {
+            StaffDashboard(restaurant.id)
+            return@Column
+        }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("RESTAURANT OPERATIONS", color = Paprika, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             Text("Live queue dashboard", color = Ink, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -688,46 +775,23 @@ private fun StaffPanel(restaurant: Restaurant) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Up next", color = Color(0xFFB7C7D8))
-                        Text(next?.let { numberLabel(it.number) } ?: "No one waiting", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        Text(next?.let { "${numberLabel(it.number)} · party of ${it.partySize}" } ?: "No one waiting", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = Color.White)
                     }
                     Text("$waitingCount waiting", color = Color(0xFFB7C7D8), style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
         Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(20.dp)) {
-            Row(
-                Modifier.fillMaxWidth().padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Estimated service time", color = Ink, fontWeight = FontWeight.SemiBold)
-                    Text("Minutes per guest · updates customer ETAs", color = Muted, style = MaterialTheme.typography.bodySmall)
-                }
-                OutlinedButton(
-                    onClick = {
-                        busy = true
-                        setMinutesPerPerson(restaurant, selectedLine, minutesPerPerson - 1) { error ->
-                            busy = false
-                            message = error ?: "Estimated service time updated."
-                        }
-                    },
-                    enabled = !busy && minutesPerPerson > 1,
-                    contentPadding = ButtonDefaults.ContentPadding
-                ) { Text("−") }
-                Text("$minutesPerPerson", color = Ink, fontWeight = FontWeight.Bold)
-                OutlinedButton(
-                    onClick = {
-                        busy = true
-                        setMinutesPerPerson(restaurant, selectedLine, minutesPerPerson + 1) { error ->
-                            busy = false
-                            message = error ?: "Estimated service time updated."
-                        }
-                    },
-                    enabled = !busy && minutesPerPerson < 60,
-                    contentPadding = ButtonDefaults.ContentPadding
-                ) { Text("+") }
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Text("Auto-estimated: $minutesPerPerson min per guest", color = Ink, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Tuned automatically from how quickly you call tickets. Customer ETAs use this.",
+                    color = Muted, style = MaterialTheme.typography.bodySmall
+                )
             }
+        }
+        next?.let {
+            Text("Up next is a party of ${it.partySize}.", color = Muted)
         }
         Button(
             onClick = {
@@ -828,8 +892,14 @@ private fun takeTicket(
     restaurant: Restaurant,
     uid: String,
     line: String,
+    partySize: Long,
     callback: (TakeTicketResult?, String?) -> Unit
 ) {
+    val availability = QueueSchedule.availability(restaurant)
+    if (!availability.acceptsWalkIns) {
+        callback(null, "Could not take a ticket: ${availability.message()}")
+        return
+    }
     val queueRef = db.collection("queues").document(Queue.documentId(restaurant.id, line))
     val ticketRef = db.collection("tickets").document("${restaurant.id}_$uid")
     db.runTransaction { transaction ->
@@ -859,9 +929,18 @@ private fun takeTicket(
                 ).toMap()
             )
         }
-        transaction.set(ticketRef, Ticket(restaurant.id, number, uid, Ticket.WAITING, line).toMap())
+        transaction.set(
+            ticketRef,
+            Ticket(
+                restaurant.id, number, uid, Ticket.WAITING, line,
+                partySize.coerceIn(Ticket.MIN_PARTY_SIZE, Ticket.MAX_PARTY_SIZE)
+            ).toMap()
+        )
         TakeTicketResult(number, false)
-    }.addOnSuccessListener { callback(it, null) }
+    }.addOnSuccessListener {
+        if (!it.alreadyActive) recordQueueHistory(uid, restaurant)
+        callback(it, null)
+    }
         .addOnFailureListener { callback(null, "Could not take a ticket: ${it.localizedMessage ?: "try again."}") }
 }
 
@@ -902,13 +981,28 @@ private fun callNext(restaurant: Restaurant, line: String, callback: (Boolean, S
             } ?: false
             val calledStillActive = calledSnapshot?.toObject(Ticket::class.java)?.status == Ticket.CALLED
             if (calledStillActive) transaction.update(calledRef, "status", Ticket.DONE)
+            val nowMillis = System.currentTimeMillis()
+            val tunedMinutes = tunedMinutesPerPerson(queue.minutesPerPerson, queue.lastCalledAt?.toDate()?.time, nowMillis)
             if (nextStillWaiting) {
-                transaction.update(nextRef, "status", Ticket.CALLED)
+                transaction.update(nextRef, mapOf("status" to Ticket.CALLED, "calledAt" to FieldValue.serverTimestamp()))
+                val calledTicket = nextSnapshot.toObject(Ticket::class.java)!!
+                transaction.set(
+                    db.collection("serviceLogs").document(),
+                    mapOf(
+                        "restaurantId" to restaurant.id,
+                        "queueLine" to line,
+                        "ticketNumber" to calledTicket.number,
+                        "partySize" to calledTicket.partySize,
+                        "joinedAt" to (calledTicket.joinedAt ?: Timestamp.now()),
+                        "calledAt" to FieldValue.serverTimestamp()
+                    )
+                )
             }
             if (!queueSnapshot.exists()) {
                 transaction.set(
                     queueRef,
                     Queue.seed(restaurant.name, restaurant.id, line).copy(
+                        minutesPerPerson = tunedMinutes,
                         currentTicketNumber = if (nextStillWaiting) next.number else queue.currentTicketNumber,
                         nextTicketNumber = if (nextStillWaiting) maxOf(queue.nextTicketNumber, next.number + 1) else queue.nextTicketNumber,
                         waitingNumbers = if (nextStillWaiting) queue.waitingNumbers.filterNot { it == next.number } else queue.waitingNumbers
@@ -919,6 +1013,8 @@ private fun callNext(restaurant: Restaurant, line: String, callback: (Boolean, S
                     queueRef,
                     mapOf(
                         "currentTicketNumber" to next.number,
+                        "minutesPerPerson" to tunedMinutes,
+                        "lastCalledAt" to FieldValue.serverTimestamp(),
                         "waitingNumbers" to queue.waitingNumbers.filterNot { it == next.number }
                     )
                 )
@@ -963,31 +1059,6 @@ private fun setQueueOpen(restaurant: Restaurant, line: String, isOpen: Boolean, 
         null
     }.addOnSuccessListener { callback(null) }
         .addOnFailureListener { callback("Could not update queue: ${it.localizedMessage ?: "try again."}") }
-}
-
-private fun setMinutesPerPerson(
-    restaurant: Restaurant,
-    line: String,
-    minutes: Long,
-    callback: (String?) -> Unit
-) {
-    if (minutes !in 1L..60L) {
-        callback("Estimated service time must be between 1 and 60 minutes.")
-        return
-    }
-    val queueRef = db.collection("queues").document(Queue.documentId(restaurant.id, line))
-    db.runTransaction { transaction ->
-        val snapshot = transaction.get(queueRef)
-        val queue = snapshot.toObject(Queue::class.java)
-            ?: Queue.seed(restaurant.name, restaurant.id, line)
-        if (snapshot.exists()) {
-            transaction.update(queueRef, "minutesPerPerson", minutes)
-        } else {
-            transaction.set(queueRef, queue.copy(minutesPerPerson = minutes).toMap())
-        }
-        null
-    }.addOnSuccessListener { callback(null) }
-        .addOnFailureListener { callback("Could not update estimated service time: ${it.localizedMessage ?: "try again."}") }
 }
 
 private fun numberLabel(number: Long) = if (number == 0L) "—" else number.toString().padStart(3, '0')

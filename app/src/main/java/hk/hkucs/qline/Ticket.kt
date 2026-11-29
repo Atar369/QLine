@@ -1,18 +1,26 @@
 package hk.hkucs.qline
 
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.FieldValue
+
 data class Ticket(
     val queueId: String = "",
     val number: Long = 0,
     val userId: String = "",
     val status: String = WAITING,
-    val queueLine: String = Queue.DEFAULT_LINE
+    val queueLine: String = Queue.DEFAULT_LINE,
+    val partySize: Long = 2,
+    val joinedAt: Timestamp? = null,
+    val calledAt: Timestamp? = null
 ) {
     fun toMap() = mapOf(
         "queueId" to queueId,
         "number" to number,
         "userId" to userId,
         "status" to status,
-        "queueLine" to queueLine
+        "queueLine" to queueLine,
+        "partySize" to partySize,
+        "joinedAt" to (joinedAt ?: FieldValue.serverTimestamp())
     )
 
     companion object {
@@ -20,5 +28,8 @@ data class Ticket(
         const val CALLED = "CALLED"
         const val DONE = "DONE"
         const val CANCELLED = "CANCELLED"
+        const val MIN_PARTY_SIZE = 1L
+        const val MAX_PARTY_SIZE = 10L
+        const val CALLED_GRACE_MINUTES = 10L
     }
 }

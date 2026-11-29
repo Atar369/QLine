@@ -9,7 +9,7 @@ QLine is a restaurant queue app built with Kotlin, Jetpack Compose, Firebase, Go
 3. In Firebase Console, enable **Email/Password** and **Anonymous** sign-in, and create Firestore.
 4. In Google Cloud Console, enable **Maps SDK for Android** and **Places API (New)**. Create an Android-restricted API key for this app's application ID and signing certificate.
 5. Add `MAPS_API_KEY=your-key` to the root `local.properties` file. Do not commit the key; `local.properties` is ignored by Git.
-6. After selecting the correct Firebase project in the CLI, deploy Firestore rules and the report index with `firebase deploy --only firestore:rules,firestore:indexes`.
+6. After selecting the correct Firebase project in the CLI, deploy Firestore rules and the report index with `firebase deploy --only firestore:rules,firestore:indexes` (new rules and the `serviceLogs` index are required for the features below).
 7. Add partner restaurant documents and staff memberships as described below, then run the `app` configuration.
 
 The map uses the device's location only after the customer taps **Use my location** and grants permission. Without permission, customers can move the map manually; the initial search area is Hong Kong.
@@ -26,7 +26,7 @@ These are public demo credentials, not a production account. To enable them in a
 1. Enable Email/Password sign-in in Firebase Authentication and create the demo user above.
 2. In Firestore, create `partnerRestaurants/demo-harbour-noodle` with `name: "Harbour Noodle Demo"`, `cuisine: "Noodles"`, `address: "Demo restaurant · Central, Hong Kong"`, `latitude: 22.3000`, `longitude: 114.1650`, `active: true`, and `queueLines: ["A", "B", "C"]`.
 3. Create `staffMemberships/{demo-user-uid}` with `restaurantIds: ["demo-harbour-noodle"]`, using the new Authentication user's UID.
-4. Deploy the Firestore rules. The demo restaurant then appears to customers as an official partner; customers choose an independent A, B, or C queue line when taking a ticket. Staff can switch between those lines to call the next ticket, pause or open the queue, reset it, and adjust its estimated minutes per guest. Queue and ticket changes are shared live with customer sessions.
+4. Deploy the Firestore rules. The demo restaurant then appears to customers as an official partner; customers choose an independent A, B, or C queue line when taking a ticket. Staff can switch between those lines to call the next ticket, pause or open the queue, and reset it. The minutes-per-guest estimate is tuned automatically from how quickly staff call tickets. Queue and ticket changes are shared live with customer sessions.
 
 Use a separate Firebase project for public demonstrations. Anyone with these credentials can operate the demo queue. Restaurant accounts cannot be registered in the app; QLine staff must create the Authentication account and grant its restaurant membership.
 
@@ -45,3 +45,12 @@ When a Google Places result includes a photo, QLine loads it in the restaurant l
 ## Demo content
 
 When Maps configuration or live restaurant data is unavailable, the app displays built-in demo restaurants for demonstrations. Opening a demo restaurant shows timestamped sample community reports (and no official queue controls). Real Firestore reports replace the sample reports whenever they are available.
+
+## Queue features
+
+- **Party size and grace period:** customers choose a party size (1-10) when joining; staff see it for the next ticket. Called customers are asked to find the staff within 10 minutes. Staff simply call the next ticket; there is no no-show button.
+- **Notifications:** while a customer holds an active ticket a foreground service (`QueueWatchService`) keeps an ongoing "Your place in line" notification, reminds them when 10 places away, and alerts them when called. Android 13+ asks for notification permission. This works while the app process is alive; delivery after the system kills the app would need FCM and Cloud Functions.
+- **Walk-in cutoff:** the app reads the current time (Hong Kong) and stops new tickets 60 minutes before closing. Set `closingTime` ("HH:mm") and optionally `queueStopMinutesBeforeClose` on a `partnerRestaurants` document; otherwise Google Places opening hours are used, and with neither the queue is unrestricted. The demo partner closes at 23:00, so walk-ins stop at 10:00 pm. This is enforced in the client only.
+- **Staff dashboard:** the staff screen has a Dashboard tab (served today/7 days, average wait, party size, arrivals by hour, per-day totals) built from `serviceLogs`, which staff write when calling a ticket.
+- **Food types and saved places:** restaurants are grouped into categories (sushi, hot pot, dim sum and more) shown in a wrapping filter. Customers can save favourites (`users/{uid}/favorites`) and see their ten most recent queued restaurants (`users/{uid}/history`).
+- **Report trust:** a later report from another customer within two hours that shows the same or a later number marks an earlier report accurate (`reportVerdicts`). Reporter accuracy is shown beside reports. Customers can flag fake reports (`reportFlags`); three distinct flags suspend that account from reporting for 30 days (`userModeration`). Reporters with at least 70% accuracy unlock coupon codes at 5, 15 and 30 confirmed reports. Coupon codes are display-only; redeeming them and stopping multi-account abuse needs a trusted backend.

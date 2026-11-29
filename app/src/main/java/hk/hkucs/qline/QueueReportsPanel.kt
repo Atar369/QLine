@@ -24,6 +24,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -80,6 +81,8 @@ fun QueueReportsPanel(restaurant: Restaurant) {
         LocationServices.getFusedLocationProviderClient(context)
     }
     val reportUserId = FirebaseAuth.getInstance().currentUser?.uid
+    val moderation = rememberModeration(reportUserId)
+    val suspension = suspensionMessage(moderation)
     val visibleReports = reportsForCurrentBusinessSession(
         reports,
         restaurant.openingPeriods,
@@ -134,9 +137,12 @@ fun QueueReportsPanel(restaurant: Restaurant) {
             ticketNumber = ticketNumber.toLongOrNull(),
             isQueueReset = isQueueReset
         )
+        val verifiedReport = reportToVerify(liveReports.toList(), report, System.currentTimeMillis())
+        val verdictRef = verifiedReport?.let { firestore.collection("reportVerdicts").document(it.id) }
 
         firestore.runTransaction { transaction ->
             val rateLimit = transaction.get(rateLimitRef)
+            val existingVerdict = verdictRef?.let(transaction::get)
             val lastReportedAt = rateLimit.getTimestamp("lastReportedAt")
             if (lastReportedAt != null) {
                 val remainingMillis =
@@ -153,6 +159,9 @@ fun QueueReportsPanel(restaurant: Restaurant) {
                 reportRef,
                 report.toMap() + ("createdAt" to FieldValue.serverTimestamp())
             )
+            if (verifiedReport != null && verdictRef != null && existingVerdict?.exists() == false) {
+                transaction.set(verdictRef, createVerdictData(verifiedReport, report, reportId))
+            }
             transaction.set(
                 rateLimitRef,
                 mapOf(
@@ -366,6 +375,7 @@ fun QueueReportsPanel(restaurant: Restaurant) {
                 val ownNumber = ticketNumber.toLongOrNull()
                 when {
                     uid == null -> message = "Sign in before sharing a queue report."
+                    suspension != null -> message = suspension
                     queueLine.isBlank() -> message = "Enter the queue line, such as A or B."
                     currentNumber == null || ownNumber == null ->
                         message = "Enter both the number now being served and your ticket number."
@@ -405,7 +415,7 @@ fun QueueReportsPanel(restaurant: Restaurant) {
                     }
                 }
             },
-            enabled = !uploadBusy,
+            enabled = !uploadBusy && suspension == null,
             modifier = Modifier.fillMaxWidth()
         ) {
             if (uploadBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -420,7 +430,9 @@ fun QueueReportsPanel(restaurant: Restaurant) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
         )
+        suspension?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         message?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        reportUserId?.let { ReporterScoreCard(it) }
         reportLoadError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (visibleReports.isEmpty() && reportLoadError == null) {
             Text("No customer reports yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -477,7 +489,7 @@ fun QueueReportsPanel(restaurant: Restaurant) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(Modifier.weight(1f)) {
                         Text(
                             report.createdAt?.let { timestamp ->
                                 val relativeTime = DateUtils.getRelativeTimeSpanString(
@@ -495,6 +507,18 @@ fun QueueReportsPanel(restaurant: Restaurant) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall
                         )
+                        if (report.id.isNotBlank()) {
+                            Text(
+                                (rememberReporterAccuracy(report.userId)?.label() ?: "New reporter"),
+                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    }
+                    if (report.id.isNotBlank() && reportUserId != null && report.userId != reportUserId) {
+                        TextButton(onClick = {
+                            flagReport(report, reportUserId) { message = it }
+                        }) { Text("Flag fake") }
                     }
                 }
             }

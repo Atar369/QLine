@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -93,7 +95,7 @@ private val HongKongCenter = LatLng(22.3193, 114.1694)
 private const val SearchRadiusMeters = 4_000.0
 private val DistanceOptionsMeters = listOf(1_000, 2_000, 4_000)
 
-@OptIn(FlowPreview::class)
+@OptIn(FlowPreview::class, ExperimentalLayoutApi::class)
 @Composable
 fun NearbyRestaurantsMap(
     partners: Map<String, PartnerRestaurant>,
@@ -318,7 +320,7 @@ fun NearbyRestaurantsMap(
         maxPriceLevel = priceRange.endInclusive.roundToInt(),
         sort = sort
     )
-    val cuisineOptions = restaurants.map { it.cuisine }.distinct().sorted()
+    val cuisineOptions = restaurants.map { it.foodCategory }.distinct().sortedBy { it.ordinal }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -476,23 +478,21 @@ fun NearbyRestaurantsMap(
                     }
                 }
                 Text("Food type", style = MaterialTheme.typography.labelMedium)
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    cuisineOptions.forEach { cuisine ->
+                    cuisineOptions.forEach { category ->
                         FilterChip(
-                            selected = cuisine in selectedCuisines,
+                            selected = category.label in selectedCuisines,
                             onClick = {
-                                selectedCuisines = if (cuisine in selectedCuisines) {
-                                    selectedCuisines - cuisine
+                                selectedCuisines = if (category.label in selectedCuisines) {
+                                    selectedCuisines - category.label
                                 } else {
-                                    selectedCuisines + cuisine
+                                    selectedCuisines + category.label
                                 }
                             },
-                            label = {
-                                Text(cuisine.replace('_', ' ').replaceFirstChar(Char::uppercase))
-                            }
+                            label = { Text(category.displayLabel) }
                         )
                     }
                 }
@@ -558,7 +558,7 @@ fun NearbyRestaurantsMap(
                             maxLines = 1
                         )
                         Text(
-                            restaurant.cuisine.replace('_', ' ').replaceFirstChar(Char::uppercase),
+                            restaurant.foodCategory.displayLabel,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1
