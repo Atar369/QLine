@@ -70,6 +70,7 @@ fun QueueReportsPanel(restaurant: Restaurant) {
     var queueLine by remember(restaurant.id) { mutableStateOf("") }
     var currentTicketNumber by remember(restaurant.id) { mutableStateOf("") }
     var ticketNumber by remember(restaurant.id) { mutableStateOf("") }
+    var partySize by remember(restaurant.id) { mutableStateOf("") }
     var uploadBusy by remember(restaurant.id) { mutableStateOf(false) }
     var message by remember(restaurant.id) { mutableStateOf<String?>(null) }
     var confirmsQueueReset by remember(restaurant.id) { mutableStateOf(false) }
@@ -135,7 +136,8 @@ fun QueueReportsPanel(restaurant: Restaurant) {
             queueLine = queueLine.trim().uppercase(Locale.ROOT),
             currentTicketNumber = currentTicketNumber.toLongOrNull(),
             ticketNumber = ticketNumber.toLongOrNull(),
-            isQueueReset = isQueueReset
+            isQueueReset = isQueueReset,
+            partySize = partySize.trim().takeIf(String::isNotEmpty)
         )
         val verifiedReport = reportToVerify(liveReports.toList(), report, System.currentTimeMillis())
         val verdictRef = verifiedReport?.let { firestore.collection("reportVerdicts").document(it.id) }
@@ -175,6 +177,7 @@ fun QueueReportsPanel(restaurant: Restaurant) {
             queueLine = ""
             currentTicketNumber = ""
             ticketNumber = ""
+            partySize = ""
             confirmsQueueReset = false
             message = "Queue report shared."
         }.addOnFailureListener { exception ->
@@ -406,6 +409,13 @@ fun QueueReportsPanel(restaurant: Restaurant) {
             label = { Text("Queue line (e.g. A)") },
             singleLine = true
         )
+        OutlinedTextField(
+            value = partySize,
+            onValueChange = { partySize = it.take(12) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Party size of this line (optional, e.g. 1-2)") },
+            singleLine = true
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(
                 value = currentTicketNumber,
@@ -524,7 +534,8 @@ fun QueueReportsPanel(restaurant: Restaurant) {
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "LINE ${estimate.queueLine} · TICKETS AHEAD",
+                            "LINE ${estimate.queueLine}" +
+                                (estimate.partySize?.let { " ($it guests)" } ?: "") + " · TICKETS AHEAD",
                             style = MaterialTheme.typography.labelSmall
                         )
                         Text(
@@ -574,7 +585,7 @@ fun QueueReportsPanel(restaurant: Restaurant) {
                             style = MaterialTheme.typography.bodySmall
                         )
                         Text(
-                            "Line ${report.queueLine} · Now serving #${report.currentTicketNumber} · Your ticket #${report.ticketNumber}",
+                            "Line ${report.queueLine}${report.partySize?.takeIf(String::isNotBlank)?.let { " ($it guests)" } ?: ""} · Now serving #${report.currentTicketNumber} · Your ticket #${report.ticketNumber}",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall
                         )
