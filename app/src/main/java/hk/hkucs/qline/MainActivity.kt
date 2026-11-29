@@ -643,7 +643,7 @@ private fun CustomerPanel(restaurant: Restaurant) {
                     ticketError = "Could not load your ticket: ${exception.localizedMessage ?: "try again."}"
                 } else {
                     val ticket = snap?.takeIf { it.exists() }?.toObject(Ticket::class.java)
-                        ?.takeIf { it.status in ACTIVE_STATUSES }
+                        ?.takeIf { it.status in ACTIVE_STATUSES && !it.isStale(clockMillis) }
                     mine = ticket
                     if (ticket != null) {
                         selectedLine = Queue.supportedLines(listOf(ticket.queueLine)).first()
@@ -838,7 +838,9 @@ private fun StaffPanel(restaurant: Restaurant) {
                     ticketError = "Could not load tickets: ${exception.localizedMessage ?: "try again."}"
                 } else {
                     tickets.clear()
-                    snap?.documents?.mapNotNullTo(tickets) { it.toObject(Ticket::class.java) }
+                    snap?.documents?.mapNotNullTo(tickets) {
+                        it.toObject(Ticket::class.java)?.takeUnless { t -> t.isStale() }
+                    }
                     ticketError = null
                 }
             }
@@ -1019,13 +1021,32 @@ private fun takeTicket(
         callback(null, "Could not take a ticket: ${availability.message()}")
         return
     }
+    val ticketRef = db.collection("tickets").document("${restaurant.id}_$uid")
+    ticketRef.get().addOnSuccessListener { snapshot ->
+        val old = snapshot.toObject(Ticket::class.java)
+        if (old != null && old.status == Ticket.WAITING && old.isStale()) {
+            // Clear yesterday's ticket first; the rules only allow rejoining a finished ticket.
+            cancelTicket(restaurant, uid, old.queueLine) { takeFreshTicket(restaurant, uid, line, partySize, callback) }
+        } else {
+            takeFreshTicket(restaurant, uid, line, partySize, callback)
+        }
+    }.addOnFailureListener { callback(null, "Could not take a ticket: ${it.localizedMessage ?: "try again."}") }
+}
+
+private fun takeFreshTicket(
+    restaurant: Restaurant,
+    uid: String,
+    line: String,
+    partySize: Long,
+    callback: (TakeTicketResult?, String?) -> Unit
+) {
     val queueRef = db.collection("queues").document(Queue.documentId(restaurant.id, line))
     val ticketRef = db.collection("tickets").document("${restaurant.id}_$uid")
     db.runTransaction { transaction ->
         val queueSnapshot = transaction.get(queueRef)
         val ticketSnapshot = transaction.get(ticketRef)
         val existing = ticketSnapshot.toObject(Ticket::class.java)
-        if (existing != null && existing.status in ACTIVE_STATUSES) {
+        if (existing != null && existing.status in ACTIVE_STATUSES && !existing.isStale()) {
             return@runTransaction TakeTicketResult(existing.number, true)
         }
         val queue = queueSnapshot.toObject(Queue::class.java) ?: Queue.seed(restaurant.name)
