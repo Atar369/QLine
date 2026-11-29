@@ -85,6 +85,19 @@ internal fun localRecommendations(
     return scored.sortedByDescending { it.second }.take(limit).map { it.first }
 }
 
+/** Partner restaurants shown in their own labelled section, not mixed into the AI picks. */
+internal fun partnerPicks(
+    candidates: List<RecommendationCandidate>,
+    request: RecommendationRequest,
+    excludeIds: Set<String>,
+    limit: Int = 2
+): List<Recommendation> =
+    localRecommendations(
+        candidates.filter { it.restaurant.isPartner && it.restaurant.id !in excludeIds },
+        request,
+        limit
+    ).map { it.copy(reason = "Official QLine queue · ${it.reason}") }
+    
 object AiRecommender {
     // Tried in order; the first that answers wins (models get retired or hit demand spikes).
     private val MODELS = listOf("gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.1-flash-lite")
