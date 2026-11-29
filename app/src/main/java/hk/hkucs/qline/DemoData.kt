@@ -13,7 +13,7 @@ object DemoData {
     val restaurants = listOf(
         Restaurant(
             id = "demo-tim-ho-wan",
-            name = "Tim Ho Wan",
+            name = "Demo-Tim Ho Wan",
             cuisine = "Dim sum",
             address = "The Peak Galleria, 118 Peak Rd, Hong Kong",
             latitude = 22.2711,
@@ -24,7 +24,7 @@ object DemoData {
         ),
         Restaurant(
             id = "demo-sing-heung-yuen",
-            name = "Sing Heung Yuen",
+            name = "Demo-Sing Heung Yuen",
             cuisine = "Hong Kong cafe",
             address = "2 Mei Lun St, Central, Hong Kong",
             latitude = 22.2832,
@@ -35,7 +35,7 @@ object DemoData {
         ),
         Restaurant(
             id = "demo-tasty-noodle",
-            name = "Tasty Noodle House",
+            name = "Demo-Tasty Noodle House",
             cuisine = "Noodles",
             address = "48 Johnston Rd, Wan Chai, Hong Kong",
             latitude = 22.2771,
@@ -46,7 +46,7 @@ object DemoData {
         ),
         Restaurant(
             id = "demo-golden-spoon",
-            name = "Golden Spoon",
+            name = "Demo-Golden Spoon",
             cuisine = "Cantonese",
             address = "38 Lyndhurst Terrace, Central, Hong Kong",
             latitude = 22.2821,
