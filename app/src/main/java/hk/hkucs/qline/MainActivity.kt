@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
@@ -97,17 +98,28 @@ private fun QLineApp() {
 private fun SignInScreen(auth: FirebaseAuth) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
     var isSignUp by remember { mutableStateOf(false) }
     var isRestaurantSignIn by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    fun signIn(emailAddress: String, passwordValue: String) {
+    fun signIn(emailAddress: String, passwordValue: String, requireVerified: Boolean = false) {
         busy = true
         auth.signInWithEmailAndPassword(emailAddress.trim(), passwordValue)
-            .addOnCompleteListener {
+            .addOnCompleteListener { task ->
+                val signedIn = auth.currentUser
+                if (task.isSuccessful && requireVerified && signedIn != null && !signedIn.isEmailVerified) {
+                    signedIn.sendEmailVerification()
+                    auth.signOut()
+                    busy = false
+                    error = "Please verify your email first. We just sent you a new verification link."
+                    return@addOnCompleteListener
+                }
                 busy = false
-                if (!it.isSuccessful) error = it.exception?.localizedMessage ?: "Could not sign in."
+                if (!task.isSuccessful) error = task.exception?.localizedMessage ?: "Could not sign in."
             }
     }
 
@@ -156,9 +168,30 @@ private fun SignInScreen(auth: FirebaseAuth) {
         OutlinedTextField(
             value = password, onValueChange = { password = it; error = null },
             modifier = Modifier.fillMaxWidth(), label = { Text("Password") },
-            visualTransformation = PasswordVisualTransformation(), singleLine = true,
+            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+            singleLine = true,
+            trailingIcon = {
+                TextButton(onClick = { showPassword = !showPassword }) { Text(if (showPassword) "Hide" else "Show") }
+            },
+            supportingText = if (isSignUp && !isRestaurantSignIn) {
+                { Text("At least 8 characters") }
+            } else null,
             shape = RoundedCornerShape(16.dp)
         )
+        if (isSignUp && !isRestaurantSignIn) {
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = confirmPassword, onValueChange = { confirmPassword = it; error = null },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Confirm password") },
+                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp)
+            )
+        }
+        if (notice != null) {
+            Spacer(Modifier.height(10.dp))
+            Text(notice!!, color = Teal, style = MaterialTheme.typography.bodySmall)
+        }
         if (error != null) {
             Spacer(Modifier.height(10.dp))
             Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -166,19 +199,33 @@ private fun SignInScreen(auth: FirebaseAuth) {
         Spacer(Modifier.height(18.dp))
         Button(
             onClick = {
-                if (email.isBlank() || password.length < 6) {
-                    error = "Enter an email and a password with at least 6 characters."
-                } else {
+                val signingUp = isSignUp && !isRestaurantSignIn
+                notice = null
+                if (email.isBlank() || password.isEmpty()) {
+                    error = "Enter your email and password."
+                } else if (signingUp && password.length < 8) {
+                    error = "Password must be at least 8 characters."
+                } else if (signingUp && password != confirmPassword) {
+                    error = "Passwords do not match."
+                } else if (signingUp) {
                     busy = true
-                    if (isSignUp && !isRestaurantSignIn) {
-                        auth.createUserWithEmailAndPassword(email.trim(), password)
-                            .addOnCompleteListener {
+                    auth.createUserWithEmailAndPassword(email.trim(), password)
+                        .addOnCompleteListener { task ->
+                            if (!task.isSuccessful) {
                                 busy = false
-                                if (!it.isSuccessful) error = it.exception?.localizedMessage ?: "Could not create account."
+                                error = task.exception?.localizedMessage ?: "Could not create account."
+                            } else {
+                                task.result.user?.sendEmailVerification()
+                                    ?.addOnCompleteListener { busy = false }
+                                auth.signOut()
+                                notice = "Verification email sent to ${email.trim()}. Open the link, then sign in."
+                                isSignUp = false
+                                password = ""
+                                confirmPassword = ""
                             }
-                    } else {
-                        signIn(email, password)
-                    }
+                        }
+                } else {
+                    signIn(email, password, requireVerified = !isRestaurantSignIn)
                 }
             },
             modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -199,7 +246,7 @@ private fun SignInScreen(auth: FirebaseAuth) {
         if (!isRestaurantSignIn) {
             Spacer(Modifier.height(12.dp))
             OutlinedButton(
-                onClick = { isSignUp = !isSignUp; error = null },
+                onClick = { isSignUp = !isSignUp; error = null; notice = null; confirmPassword = "" },
                 modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(16.dp)
             ) {
                 Text(if (isSignUp) "Already have an account? Sign in" else "New to QLine? Create an account")
