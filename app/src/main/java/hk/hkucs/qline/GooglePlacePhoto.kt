@@ -45,9 +45,8 @@ private const val PhotoLogTag = "QLinePlacePhoto"
 fun GooglePlacePhoto(
     metadata: PhotoMetadata?,
     placeId: String? = null,
+    cuisine: String = "Restaurant",
     modifier: Modifier = Modifier,
-    emoji: String = "🍜",
-    label: String = "Restaurant photo"
 ) {
     val context = LocalContext.current
     var resolvedMetadata by remember(metadata, placeId) { mutableStateOf(metadata) }
@@ -113,14 +112,9 @@ fun GooglePlacePhoto(
     Box(modifier.clip(RoundedCornerShape(22.dp))) {
         val uri = photoUri
         if (uri == null || failed) {
-            RestaurantPhotoPlaceholder(
-                Modifier.fillMaxSize(),
-                emoji = emoji,
-                label = if (failed) "Photo unavailable" else if (loading || resolvedMetadata != null) {
-                    "Loading photo…"
-                } else {
-                    label
-                }
+            RestaurantPhotoFallback(
+                cuisine = cuisine,
+                modifier = Modifier.fillMaxSize()
             )
         } else {
             AsyncImage(
@@ -170,10 +164,9 @@ fun GooglePlacePhoto(
                     }
                 }
             } else {
-                RestaurantPhotoPlaceholder(
-                    Modifier.fillMaxSize(),
-                    emoji = emoji,
-                    label = "Loading photo…"
+                RestaurantPhotoFallback(
+                    cuisine = cuisine,
+                    modifier = Modifier.fillMaxSize()
                 )
             }
         }
