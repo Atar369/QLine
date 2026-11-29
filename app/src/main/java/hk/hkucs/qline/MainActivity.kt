@@ -114,10 +114,17 @@ private fun SignInScreen(auth: FirebaseAuth) {
             .addOnCompleteListener { task ->
                 val signedIn = auth.currentUser
                 if (task.isSuccessful && requireVerified && signedIn != null && !signedIn.isEmailVerified) {
-                    signedIn.sendEmailVerification()
-                    auth.signOut()
-                    busy = false
-                    error = "Please verify your email first. We just sent you a new verification link."
+                    signedIn.sendEmailVerification().addOnCompleteListener { sent ->
+                        auth.signOut()
+                        busy = false
+                        if (sent.isSuccessful) {
+                            notice = "Your email isn't verified yet. We sent a new verification link to " +
+                                "${emailAddress.trim()}. Check your inbox (and spam folder), tap the link, then sign in again."
+                        } else {
+                            error = "Your email isn't verified, and we couldn't send a new link " +
+                                "(${sent.exception?.localizedMessage}). Please try again in a few minutes."
+                        }
+                    }
                     return@addOnCompleteListener
                 }
                 busy = false
@@ -190,7 +197,7 @@ private fun SignInScreen(auth: FirebaseAuth) {
         }
         if (notice != null) {
             Spacer(Modifier.height(10.dp))
-            Text(notice!!, color = Teal, style = MaterialTheme.typography.bodySmall)
+            Text(notice!!, color = Teal, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
         }
         if (error != null) {
             Spacer(Modifier.height(10.dp))
@@ -218,13 +225,21 @@ private fun SignInScreen(auth: FirebaseAuth) {
                                 busy = false
                                 error = task.exception?.localizedMessage ?: "Could not create account."
                             } else {
-                                task.result.user?.sendEmailVerification()
-                                    ?.addOnCompleteListener { busy = false }
-                                auth.signOut()
-                                notice = "Verification email sent to ${email.trim()}. Open the link, then sign in."
-                                isSignUp = false
-                                passwordState.clearText()
-                                confirmState.clearText()
+                                val sentTo = email.trim()
+                                task.result.user!!.sendEmailVerification().addOnCompleteListener { sent ->
+                                    auth.signOut()
+                                    busy = false
+                                    isSignUp = false
+                                    passwordState.clearText()
+                                    confirmState.clearText()
+                                    if (sent.isSuccessful) {
+                                        notice = "Account created! We sent a verification link to $sentTo. " +
+                                            "Check your inbox (and spam folder), tap the link, then sign in here."
+                                    } else {
+                                        error = "Account created, but the verification email could not be sent " +
+                                            "(${sent.exception?.localizedMessage}). Try signing in to resend it."
+                                    }
+                                }
                             }
                         }
                 } else {
