@@ -167,7 +167,9 @@ private fun SignInScreen(auth: FirebaseAuth) {
         RestaurantPhotoPlaceholder(
             Modifier.fillMaxWidth().height(142.dp),
             emoji = "🥢",
-            label = "Your Hong Kong food photo"
+            label = "Your Hong Kong food photo",
+            imageModel = "https://ichef.bbci.co.uk/images/ic/1920xn/p0g9k54p.jpg.webp",
+            credit = "Photo: BBC"
         )
         Spacer(Modifier.height(24.dp))
         OutlinedTextField(
@@ -552,7 +554,9 @@ private fun CustomerWelcome() {
         RestaurantPhotoPlaceholder(
             Modifier.fillMaxWidth().height(174.dp),
             emoji = "🍽️",
-            label = "Add your featured restaurant photo"
+            label = "Add your featured restaurant photo",
+            imageModel = "https://aqua.com.hk/wp-content/uploads/2024/04/AQ_Weekend-Brunch-KEY-1-1200x700.jpg",
+            credit = "Photo: Aqua Restaurant Group"
         )
     }
 }
