@@ -72,19 +72,6 @@ fun RestaurantPhotoFallback(
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop
         )
-        Surface(
-            Modifier.align(Alignment.BottomStart).padding(10.dp),
-            color = Color.White.copy(alpha = 0.9f),
-            shape = RoundedCornerShape(50)
-        ) {
-            Text(
-                "Cuisine photo",
-                Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                color = Color(0xFF292C27),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
     }
 }
 
