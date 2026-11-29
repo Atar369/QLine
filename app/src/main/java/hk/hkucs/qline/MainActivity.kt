@@ -656,7 +656,7 @@ private fun CustomerPanel(restaurant: Restaurant) {
                     ticketError = "Could not load your ticket: ${exception.localizedMessage ?: "try again."}"
                 } else {
                     val ticket = snap?.documents?.firstOrNull()?.toObject(Ticket::class.java)
-                        ?.takeIf { it.status in ACTIVE_STATUSES && !it.isStale(clockMillis) }
+                        ?.takeIf { it.status in ACTIVE_STATUSES && !it.isStale(restaurant, clockMillis) }
                     mine = ticket
                     if (ticket != null) {
                         selectedLine = Queue.supportedLines(listOf(ticket.queueLine)).first()
@@ -719,7 +719,7 @@ private fun CustomerPanel(restaurant: Restaurant) {
                 Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("You missed your turn", color = Ink, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Ticket ${numberLabel(ticket.number)} was called more than ${Ticket.CALLED_GRACE_MINUTES} minutes ago. " +
+                        "Ticket ${numberLabel(ticket.number)} was called more than ${Ticket.CALLED_GRACE_MINUTES} minutes ago and has expired. " +
                             "Rejoin the queue to get a new number.",
                         color = Muted
                     )
@@ -762,9 +762,10 @@ private fun CustomerPanel(restaurant: Restaurant) {
                         }
                         Text(
                             if (called) {
-                                "Please find the staff at the restaurant within ${Ticket.CALLED_GRACE_MINUTES} minutes" +
+                                "Please arrive within ${Ticket.SEAT_HOLD_MINUTES} minutes to keep your seat" +
                                     (minutesSinceCall?.let { " (called $it min ago)." } ?: ".") +
-                                    " If you miss your turn, ask the staff to help."
+                                    " You can still be seated until ${Ticket.CALLED_GRACE_MINUTES} minutes after the call; " +
+                                    "after that you must rejoin the queue."
                             } else {
                                 "$ahead ${if (ahead == 1) "person" else "people"} ahead · about $eta min · " +
                                     "party of ${ticket.partySize}"
@@ -902,7 +903,7 @@ private fun StaffPanel(restaurant: Restaurant) {
                 } else {
                     tickets.clear()
                     snap?.documents?.mapNotNullTo(tickets) {
-                        it.toObject(Ticket::class.java)?.takeUnless { t -> t.isStale() }
+                        it.toObject(Ticket::class.java)?.takeUnless { t -> t.isStale(restaurant) }
                     }
                     ticketError = null
                 }
@@ -1014,6 +1015,12 @@ private fun StaffPanel(restaurant: Restaurant) {
             modifier = Modifier.fillMaxWidth().height(50.dp),
             shape = RoundedCornerShape(16.dp)
         ) { Text("Reset queue") }
+        if ((queue?.nextTicketNumber ?: 0L) > Ticket.MAX_TICKET_NUMBER) {
+            Text(
+                "Line $selectedLine has used all ${Ticket.MAX_TICKET_NUMBER} ticket numbers. Reset the queue so customers can join again.",
+                color = Paprika, fontWeight = FontWeight.SemiBold
+            )
+        }
         if (message != null) Text(message!!, color = Muted)
         Text("This account is provisioned for this QLine partner.", color = Muted, style = MaterialTheme.typography.bodySmall)
     }
@@ -1165,7 +1172,7 @@ private fun takeTicket(
     db.collection("tickets").whereEqualTo("userId", uid).whereEqualTo("queueId", restaurant.id).get()
         .addOnSuccessListener { snapshot ->
         val old = snapshot.documents.firstOrNull()?.toObject(Ticket::class.java)
-        if (old != null && old.status == Ticket.WAITING && old.isStale()) {
+        if (old != null && old.status == Ticket.WAITING && old.isStale(restaurant)) {
             // Clear yesterday's ticket first; the rules only allow rejoining a finished ticket.
             cancelTicket(restaurant, uid, old.queueLine) { takeFreshTicket(restaurant, uid, line, partySize, callback) }
         } else {
@@ -1187,12 +1194,15 @@ private fun takeFreshTicket(
         val queueSnapshot = transaction.get(queueRef)
         val ticketSnapshot = transaction.get(ticketRef)
         val existing = ticketSnapshot.toObject(Ticket::class.java)
-        if (existing != null && existing.status in ACTIVE_STATUSES && !existing.isStale() && !existing.isMissed()) {
+        if (existing != null && existing.status in ACTIVE_STATUSES && !existing.isStale(restaurant) && !existing.isMissed()) {
             return@runTransaction TakeTicketResult(existing.number, true)
         }
         val queue = queueSnapshot.toObject(Queue::class.java) ?: Queue.seed(restaurant.name)
         if (!queue.isOpen) throw IllegalStateException("This restaurant has paused its queue.")
         val number = queue.nextTicketNumber
+        if (number > Ticket.MAX_TICKET_NUMBER) {
+            throw IllegalStateException("This line has reached ticket ${Ticket.MAX_TICKET_NUMBER}. Please ask the restaurant to reset the queue.")
+        }
         if (queueSnapshot.exists()) {
             transaction.update(
                 queueRef,

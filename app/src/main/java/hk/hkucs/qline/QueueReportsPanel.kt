@@ -322,8 +322,10 @@ fun QueueReportsPanel(restaurant: Restaurant) {
             title = { Text("Flag this report as fake?") },
             text = {
                 Text(
-                    "Only flag reports you know are wrong. You must be near the restaurant. " +
-                        "Three flags suspend the reporter for 30 days, so false flags are not allowed."
+                    "Only flag reports you know are wrong. You must be within ${QUEUE_REPORT_RADIUS_METERS.toInt()} m " +
+                        "of the restaurant and must have posted a report here yourself. You can't flag your own report. " +
+                        "Flags never expire: three different people flagging the same reporter suspends them for 30 days, " +
+                        "so false flags are not allowed."
                 )
             },
             confirmButton = {
@@ -420,7 +422,7 @@ fun QueueReportsPanel(restaurant: Restaurant) {
             OutlinedTextField(
                 value = currentTicketNumber,
                 onValueChange = {
-                    currentTicketNumber = it.filter(Char::isDigit).take(5)
+                    currentTicketNumber = it.filter(Char::isDigit).take(3)
                     confirmsQueueReset = false
                 },
                 modifier = Modifier.weight(1f),
@@ -431,7 +433,7 @@ fun QueueReportsPanel(restaurant: Restaurant) {
             OutlinedTextField(
                 value = ticketNumber,
                 onValueChange = {
-                    ticketNumber = it.filter(Char::isDigit).take(5)
+                    ticketNumber = it.filter(Char::isDigit).take(3)
                     confirmsQueueReset = false
                 },
                 modifier = Modifier.weight(1f),
@@ -591,7 +593,8 @@ fun QueueReportsPanel(restaurant: Restaurant) {
                         )
                         if (report.id.isNotBlank()) {
                             Text(
-                                (rememberReporterAccuracy(report.userId)?.label() ?: "New reporter"),
+                                (rememberReporterAccuracy(report.userId)?.label() ?: "New reporter") +
+                                    (if (rememberReporterAccuracy(report.userId)?.isEstablished == true) "" else " (needs $MIN_JUDGED_FOR_ACCURACY checked reports)"),
                                 color = MaterialTheme.colorScheme.primary,
                                 style = MaterialTheme.typography.labelSmall
                             )

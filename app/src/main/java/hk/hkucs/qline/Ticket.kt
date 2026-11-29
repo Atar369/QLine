@@ -23,20 +23,16 @@ data class Ticket(
         "joinedAt" to (joinedAt ?: FieldValue.serverTimestamp())
     )
 
-    // A called ticket stays visible for the grace period; after that the guest must rejoin.
+    // A called ticket stays visible for the grace period (30 min); after that the guest must rejoin.
     fun isMissed(nowMillis: Long = System.currentTimeMillis()): Boolean {
         val called = calledAt?.toDate()?.time ?: return false
         return status == CALLED && nowMillis >= called + CALLED_GRACE_MINUTES * 60_000L
     }
 
-    // Tickets reset daily: anything issued before the current business day began (6 AM Hong Kong time) is stale.
-    fun isStale(nowMillis: Long = System.currentTimeMillis()): Boolean {
+    // Tickets reset when the restaurant closes: anything issued before its last closing time is stale.
+    fun isStale(restaurant: Restaurant? = null, nowMillis: Long = System.currentTimeMillis()): Boolean {
         val joined = joinedAt?.toDate()?.time ?: return false
-        val zone = QueueSchedule.HONG_KONG
-        val now = java.time.Instant.ofEpochMilli(nowMillis).atZone(zone)
-        var dayStart = now.toLocalDate().atTime(BUSINESS_DAY_START_HOUR, 0).atZone(zone)
-        if (now.isBefore(dayStart)) dayStart = dayStart.minusDays(1)
-        return joined < dayStart.toInstant().toEpochMilli()
+        return joined < QueueSchedule.businessDayStartMillis(restaurant, nowMillis)
     }
 
     companion object {
@@ -47,6 +43,8 @@ data class Ticket(
         const val CANCELLED = "CANCELLED"
         const val MIN_PARTY_SIZE = 1L
         const val MAX_PARTY_SIZE = 10L
-        const val CALLED_GRACE_MINUTES = 10L
+        const val MAX_TICKET_NUMBER = 999L
+        const val SEAT_HOLD_MINUTES = 10L
+        const val CALLED_GRACE_MINUTES = 30L
     }
 }

@@ -127,6 +127,13 @@ fun ReporterScoreCard(uid: String) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Your reporter score", style = MaterialTheme.typography.titleSmall)
             Text(accuracy.label())
+            if (!accuracy.isEstablished) {
+                Text(
+                    "New reporters need $MIN_JUDGED_FOR_ACCURACY reports checked by other customers " +
+                        "before an accuracy score (and rewards) can apply. ${accuracy.judged}/$MIN_JUDGED_FOR_ACCURACY so far.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
             if (accuracy.consistent > 0) {
                 Text("${accuracy.consistent} reports confirmed by other customers", style = MaterialTheme.typography.bodySmall)
             }

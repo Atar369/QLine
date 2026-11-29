@@ -7,7 +7,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.util.Locale
 
-internal const val MAX_QUEUE_REPORT_TICKET_NUMBER = 10_000L
+internal const val MAX_QUEUE_REPORT_TICKET_NUMBER = Ticket.MAX_TICKET_NUMBER
 
 data class QueueReport(
     @DocumentId val id: String = "",

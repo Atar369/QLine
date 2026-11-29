@@ -91,7 +91,7 @@ service cloud.firestore {
         && request.resource.data.get('queueLine', line) == line
         && request.resource.data.minutesPerPerson is int
         && request.resource.data.minutesPerPerson >= 1
-        && request.resource.data.minutesPerPerson <= 60
+        && request.resource.data.minutesPerPerson <= 240
         && request.resource.data.currentTicketNumber == 0
         && request.resource.data.nextTicketNumber == 2
         && request.resource.data.waitingNumbers == [1]
@@ -182,7 +182,7 @@ service cloud.firestore {
         && (resource.data.status in ['DONE', 'CANCELLED']
           || (resource.data.status == 'CALLED'
             && resource.data.get('calledAt', null) != null
-            && request.time >= resource.data.calledAt + duration.value(10, 'm')))
+            && request.time >= resource.data.calledAt + duration.value(30, 'm')))
         && request.resource.data.status == 'WAITING'
         && supportedQueueLine(line)
         && activePartner(restaurantId)
@@ -244,10 +244,10 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && request.resource.data.currentTicketNumber is int
         && request.resource.data.currentTicketNumber >= 0
-        && request.resource.data.currentTicketNumber <= 10000
+        && request.resource.data.currentTicketNumber <= 999
         && request.resource.data.ticketNumber is int
         && request.resource.data.ticketNumber >= 1
-        && request.resource.data.ticketNumber <= 10000
+        && request.resource.data.ticketNumber <= 999
         && request.resource.data.isQueueReset is bool
         && request.resource.data.currentTicketNumber <= request.resource.data.ticketNumber
         && existsAfter(rateLimitPath)

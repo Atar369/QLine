@@ -68,9 +68,9 @@ data class RewardTier(val requiredVerified: Int, val title: String)
 object ReportRewards {
     const val MIN_ACCURACY_PERCENT = 70
     val tiers = listOf(
-        RewardTier(5, "HK$10 dining coupon"),
-        RewardTier(15, "HK$30 dining coupon"),
-        RewardTier(30, "HK$60 dining coupon")
+        RewardTier(10, "HK$5 dining coupon"),
+        RewardTier(30, "HK$10 dining coupon"),
+        RewardTier(60, "HK$20 dining coupon")
     )
 
     fun unlocked(accuracy: ReporterAccuracy): List<RewardTier> =

@@ -135,8 +135,9 @@ class QueueWatchService : Service() {
                 }
                 QueueAlert.CALLED ->
                     "It's your turn at ${view.restaurantName}" to
-                        "Ticket ${numberText(view.ticket.number)} was called. Please find the staff within " +
-                        "${Ticket.CALLED_GRACE_MINUTES} minutes."
+                        "Ticket ${numberText(view.ticket.number)} was called. Please arrive within " +
+                        "${Ticket.SEAT_HOLD_MINUTES} minutes to keep your seat. After " +
+                        "${Ticket.CALLED_GRACE_MINUTES} minutes you must rejoin the queue."
             }
             val notification = NotificationCompat.Builder(this, ALERT_CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_queue)
