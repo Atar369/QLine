@@ -540,10 +540,11 @@ fun NearbyRestaurantsMap(
                     Modifier.fillMaxWidth().padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    RestaurantPhotoPlaceholder(
-                        Modifier.size(width = 88.dp, height = 100.dp),
+                    GooglePlacePhoto(
+                        metadata = restaurant.photoMetadata,
+                        modifier = Modifier.size(width = 88.dp, height = 100.dp),
                         emoji = restaurant.cuisine.photoEmoji(),
-                        label = "Add photo"
+                        label = "No photo available"
                     )
                     Spacer(Modifier.width(13.dp))
                     Column(
