@@ -103,6 +103,7 @@ private fun SignInScreen(auth: FirebaseAuth) {
     val confirmState = rememberTextFieldState()
     var showPassword by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var unverified by remember { mutableStateOf(false) }
     var isSignUp by remember { mutableStateOf(false) }
     var isRestaurantSignIn by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -114,10 +115,18 @@ private fun SignInScreen(auth: FirebaseAuth) {
             .addOnCompleteListener { task ->
                 val signedIn = auth.currentUser
                 if (task.isSuccessful && requireVerified && signedIn != null && !signedIn.isEmailVerified) {
-                    signedIn.sendEmailVerification()
-                    auth.signOut()
-                    busy = false
-                    error = "Please verify your email first. We just sent you a new verification link."
+                    signedIn.sendEmailVerification().addOnCompleteListener { sent ->
+                        auth.signOut()
+                        busy = false
+                        unverified = true
+                        if (sent.isSuccessful) {
+                            notice = "Your email isn't verified yet. We sent a new verification link to " +
+                                "${emailAddress.trim()}. Check your inbox (and spam folder), tap the link, then sign in again."
+                        } else {
+                            error = "Your email isn't verified, and we couldn't send a new link " +
+                                "(${sent.exception?.localizedMessage}). Please try again in a few minutes."
+                        }
+                    }
                     return@addOnCompleteListener
                 }
                 busy = false
@@ -190,11 +199,51 @@ private fun SignInScreen(auth: FirebaseAuth) {
         }
         if (notice != null) {
             Spacer(Modifier.height(10.dp))
-            Text(notice!!, color = Teal, style = MaterialTheme.typography.bodySmall)
+            Text(notice!!, color = Teal, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
         }
         if (error != null) {
             Spacer(Modifier.height(10.dp))
             Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+        if (!isRestaurantSignIn && !isSignUp) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(
+                    enabled = !busy,
+                    onClick = {
+                        notice = null
+                        error = null
+                        if (email.isBlank()) {
+                            error = "Enter your email above, then tap Forgot password."
+                        } else {
+                            busy = true
+                            auth.sendPasswordResetEmail(email.trim()).addOnCompleteListener { sent ->
+                                busy = false
+                                if (sent.isSuccessful) {
+                                    notice = "If an account exists for ${email.trim()}, we sent a password reset link. " +
+                                        "It expires in about 1 hour. Check your inbox and spam folder."
+                                } else {
+                                    error = sent.exception?.localizedMessage ?: "Could not send the reset email."
+                                }
+                            }
+                        }
+                    }
+                ) { Text("Forgot password?") }
+                if (unverified) {
+                    TextButton(
+                        enabled = !busy,
+                        onClick = {
+                            notice = null
+                            error = null
+                            val pw = passwordState.text.toString()
+                            if (email.isBlank() || pw.isEmpty()) {
+                                error = "Enter your email and password, then tap Resend."
+                            } else {
+                                signIn(email, pw, requireVerified = true)
+                            }
+                        }
+                    ) { Text("Resend verification email") }
+                }
+            }
         }
         Spacer(Modifier.height(18.dp))
         Button(
@@ -218,13 +267,21 @@ private fun SignInScreen(auth: FirebaseAuth) {
                                 busy = false
                                 error = task.exception?.localizedMessage ?: "Could not create account."
                             } else {
-                                task.result.user?.sendEmailVerification()
-                                    ?.addOnCompleteListener { busy = false }
-                                auth.signOut()
-                                notice = "Verification email sent to ${email.trim()}. Open the link, then sign in."
-                                isSignUp = false
-                                passwordState.clearText()
-                                confirmState.clearText()
+                                val sentTo = email.trim()
+                                task.result.user!!.sendEmailVerification().addOnCompleteListener { sent ->
+                                    auth.signOut()
+                                    busy = false
+                                    isSignUp = false
+                                    passwordState.clearText()
+                                    confirmState.clearText()
+                                    if (sent.isSuccessful) {
+                                        notice = "Account created! We sent a verification link to $sentTo. " +
+                                            "Check your inbox (and spam folder), tap the link, then sign in here."
+                                    } else {
+                                        error = "Account created, but the verification email could not be sent " +
+                                            "(${sent.exception?.localizedMessage}). Try signing in to resend it."
+                                    }
+                                }
                             }
                         }
                 } else {
