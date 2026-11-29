@@ -506,7 +506,10 @@ private fun QueueHome(email: String?, uid: String, auth: FirebaseAuth) {
                 CustomerWelcome()
                 QueueNotificationsEffect(uid)
                 SavedRestaurantsPanel(uid) { saved ->
-                    selectedCustomerRestaurant = saved
+                    // Saved snapshots can predate partner status, so prefer live partner data.
+                    selectedCustomerRestaurant = partners[saved.id]?.asRestaurant(saved.id)?.copy(
+                        requiresOnSiteReport = saved.requiresOnSiteReport
+                    ) ?: saved
                     scope.launch {
                         delay(200)
                         pageScrollState.animateScrollTo(pageScrollState.maxValue)
@@ -637,12 +640,16 @@ private fun CustomerPanel(restaurant: Restaurant) {
                 queueError = null
             }
         }
-        val ticketReg = db.collection("tickets").document("${restaurant.id}_$uid")
+        // Query by owner instead of reading the document: a missing ticket then yields an empty
+        // result rather than a permission error.
+        val ticketReg = db.collection("tickets")
+            .whereEqualTo("userId", uid)
+            .whereEqualTo("queueId", restaurant.id)
             .addSnapshotListener { snap, exception ->
                 if (exception != null) {
                     ticketError = "Could not load your ticket: ${exception.localizedMessage ?: "try again."}"
                 } else {
-                    val ticket = snap?.takeIf { it.exists() }?.toObject(Ticket::class.java)
+                    val ticket = snap?.documents?.firstOrNull()?.toObject(Ticket::class.java)
                         ?.takeIf { it.status in ACTIVE_STATUSES && !it.isStale(clockMillis) }
                     mine = ticket
                     if (ticket != null) {
@@ -1021,9 +1028,9 @@ private fun takeTicket(
         callback(null, "Could not take a ticket: ${availability.message()}")
         return
     }
-    val ticketRef = db.collection("tickets").document("${restaurant.id}_$uid")
-    ticketRef.get().addOnSuccessListener { snapshot ->
-        val old = snapshot.toObject(Ticket::class.java)
+    db.collection("tickets").whereEqualTo("userId", uid).whereEqualTo("queueId", restaurant.id).get()
+        .addOnSuccessListener { snapshot ->
+        val old = snapshot.documents.firstOrNull()?.toObject(Ticket::class.java)
         if (old != null && old.status == Ticket.WAITING && old.isStale()) {
             // Clear yesterday's ticket first; the rules only allow rejoining a finished ticket.
             cancelTicket(restaurant, uid, old.queueLine) { takeFreshTicket(restaurant, uid, line, partySize, callback) }
