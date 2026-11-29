@@ -4,7 +4,7 @@ import com.google.firebase.Timestamp
 import java.util.Locale
 import kotlin.math.roundToInt
 
-internal const val REPORT_VERDICT_WINDOW_MILLIS = 4 * 60 * 60 * 1000L
+internal const val REPORT_VERDICT_WINDOW_MILLIS = 2 * 60 * 60 * 1000L
 internal const val FLAGS_BEFORE_SUSPENSION = 3
 internal const val SUSPENSION_DAYS = 30L
 internal const val MIN_JUDGED_FOR_ACCURACY = 3

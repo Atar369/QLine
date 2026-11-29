@@ -130,7 +130,7 @@ internal fun queueReportRequiresReset(
         (latestUserTicketNumber != null && ticketNumber < latestUserTicketNumber)
 }
 
-private const val MAX_QUEUE_REPORT_AGE_MILLIS = 4 * 60 * 60 * 1000L
+private const val MAX_QUEUE_REPORT_AGE_MILLIS = 2 * 60 * 60 * 1000L
 
 internal fun estimateQueueWait(
     reports: List<QueueReport>,

@@ -342,7 +342,7 @@ service cloud.firestore {
         && later.data.isQueueReset == false
         && later.data.createdAt == request.time
         && d.createdAt == request.time
-        && request.time < previous.data.createdAt + duration.value(4, 'h')
+        && request.time < previous.data.createdAt + duration.value(2, 'h')
         && d.consistent == (later.data.currentTicketNumber >= previous.data.currentTicketNumber);
     }
 

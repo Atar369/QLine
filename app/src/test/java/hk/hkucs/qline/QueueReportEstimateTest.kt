@@ -107,9 +107,9 @@ class QueueReportEstimateTest {
     }
 
     @Test
-    fun ignoresReportsOlderThanFourHours() {
+    fun ignoresReportsOlderThanTwoHours() {
         val estimate = estimateQueueWait(
-            listOf(report(line = "A", current = 10, ticket = 20, minutesAgo = 241)),
+            listOf(report(line = "A", current = 10, ticket = 20, minutesAgo = 121)),
             now
         )
 
