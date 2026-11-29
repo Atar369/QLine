@@ -48,8 +48,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.ui.unit.dp
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
@@ -97,8 +99,8 @@ private fun QLineApp() {
 @Composable
 private fun SignInScreen(auth: FirebaseAuth) {
     var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var confirmPassword by remember { mutableStateOf("") }
+    val passwordState = rememberTextFieldState()
+    val confirmState = rememberTextFieldState()
     var showPassword by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     var isSignUp by remember { mutableStateOf(false) }
@@ -165,11 +167,10 @@ private fun SignInScreen(auth: FirebaseAuth) {
             shape = RoundedCornerShape(16.dp)
         )
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = password, onValueChange = { password = it; error = null },
+        OutlinedSecureTextField(
+            state = passwordState,
             modifier = Modifier.fillMaxWidth(), label = { Text("Password") },
-            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-            singleLine = true,
+            textObfuscationMode = if (showPassword) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
             trailingIcon = {
                 TextButton(onClick = { showPassword = !showPassword }) { Text(if (showPassword) "Hide" else "Show") }
             },
@@ -180,11 +181,10 @@ private fun SignInScreen(auth: FirebaseAuth) {
         )
         if (isSignUp && !isRestaurantSignIn) {
             Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = confirmPassword, onValueChange = { confirmPassword = it; error = null },
+            OutlinedSecureTextField(
+                state = confirmState,
                 modifier = Modifier.fillMaxWidth(), label = { Text("Confirm password") },
-                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                singleLine = true,
+                textObfuscationMode = if (showPassword) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
                 shape = RoundedCornerShape(16.dp)
             )
         }
@@ -200,7 +200,10 @@ private fun SignInScreen(auth: FirebaseAuth) {
         Button(
             onClick = {
                 val signingUp = isSignUp && !isRestaurantSignIn
+                val password = passwordState.text.toString()
+                val confirmPassword = confirmState.text.toString()
                 notice = null
+                error = null
                 if (email.isBlank() || password.isEmpty()) {
                     error = "Enter your email and password."
                 } else if (signingUp && password.length < 8) {
@@ -220,8 +223,8 @@ private fun SignInScreen(auth: FirebaseAuth) {
                                 auth.signOut()
                                 notice = "Verification email sent to ${email.trim()}. Open the link, then sign in."
                                 isSignUp = false
-                                password = ""
-                                confirmPassword = ""
+                                passwordState.clearText()
+                                confirmState.clearText()
                             }
                         }
                 } else {
@@ -246,7 +249,7 @@ private fun SignInScreen(auth: FirebaseAuth) {
         if (!isRestaurantSignIn) {
             Spacer(Modifier.height(12.dp))
             OutlinedButton(
-                onClick = { isSignUp = !isSignUp; error = null; notice = null; confirmPassword = "" },
+                onClick = { isSignUp = !isSignUp; error = null; notice = null; confirmState.clearText() },
                 modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(16.dp)
             ) {
                 Text(if (isSignUp) "Already have an account? Sign in" else "New to QLine? Create an account")
