@@ -1015,6 +1015,12 @@ private fun StaffPanel(restaurant: Restaurant) {
             modifier = Modifier.fillMaxWidth().height(50.dp),
             shape = RoundedCornerShape(16.dp)
         ) { Text("Reset queue") }
+        if ((queue?.nextTicketNumber ?: 0L) > Ticket.MAX_TICKET_NUMBER) {
+            Text(
+                "Line $selectedLine has used all ${Ticket.MAX_TICKET_NUMBER} ticket numbers. Reset the queue so customers can join again.",
+                color = Paprika, fontWeight = FontWeight.SemiBold
+            )
+        }
         if (message != null) Text(message!!, color = Muted)
         Text("This account is provisioned for this QLine partner.", color = Muted, style = MaterialTheme.typography.bodySmall)
     }
@@ -1195,7 +1201,7 @@ private fun takeFreshTicket(
         if (!queue.isOpen) throw IllegalStateException("This restaurant has paused its queue.")
         val number = queue.nextTicketNumber
         if (number > Ticket.MAX_TICKET_NUMBER) {
-            throw IllegalStateException("Today's tickets for this line are all taken (max ${Ticket.MAX_TICKET_NUMBER}).")
+            throw IllegalStateException("This line has reached ticket ${Ticket.MAX_TICKET_NUMBER}. Please ask the restaurant to reset the queue.")
         }
         if (queueSnapshot.exists()) {
             transaction.update(
