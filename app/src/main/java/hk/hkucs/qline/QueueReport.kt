@@ -17,7 +17,8 @@ data class QueueReport(
     val currentTicketNumber: Long? = null,
     val ticketNumber: Long? = null,
     val createdAt: Timestamp? = null,
-    val isQueueReset: Boolean = false
+    val isQueueReset: Boolean = false,
+    val partySize: String? = null
 ) {
     fun toMap() = mapOf(
         "restaurantId" to restaurantId,
@@ -27,13 +28,14 @@ data class QueueReport(
         "ticketNumber" to ticketNumber,
         "createdAt" to createdAt,
         "isQueueReset" to isQueueReset
-    )
+    ) + (partySize?.takeIf(String::isNotBlank)?.let { mapOf("partySize" to it) } ?: emptyMap())
 }
 
 data class QueueWaitEstimate(
     val queueLine: String,
     val ticketsAhead: Long,
-    val waitMinutes: Long?
+    val waitMinutes: Long?,
+    val partySize: String? = null
 )
 
 internal fun reportsForCurrentBusinessSession(
@@ -180,7 +182,8 @@ internal fun estimateQueueWait(
     return QueueWaitEstimate(
         queueLine = queueLine,
         ticketsAhead = ticketsAhead,
-        waitMinutes = waitMinutes
+        waitMinutes = waitMinutes,
+        partySize = activeReports.firstNotNullOfOrNull { it.first.partySize?.takeIf(String::isNotBlank) }
     )
 }
 

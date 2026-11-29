@@ -229,8 +229,10 @@ service cloud.firestore {
       return signedIn()
         && notSuspended()
         && request.resource.data.keys().hasOnly([
-          'restaurantId', 'userId', 'queueLine', 'currentTicketNumber', 'ticketNumber', 'createdAt', 'isQueueReset'
+          'restaurantId', 'userId', 'queueLine', 'currentTicketNumber', 'ticketNumber', 'createdAt', 'isQueueReset', 'partySize'
         ])
+        && (!('partySize' in request.resource.data) || (request.resource.data.partySize is string
+          && request.resource.data.partySize.size() <= 12))
         && request.resource.data.userId == request.auth.uid
         && restaurantId is string
         && request.resource.data.queueLine is string
