@@ -7,7 +7,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.util.Locale
 
-internal const val MAX_QUEUE_REPORT_TICKET_NUMBER = 10_000L
+internal const val MAX_QUEUE_REPORT_TICKET_NUMBER = Ticket.MAX_TICKET_NUMBER
 
 data class QueueReport(
     @DocumentId val id: String = "",
@@ -130,7 +130,7 @@ internal fun queueReportRequiresReset(
         (latestUserTicketNumber != null && ticketNumber < latestUserTicketNumber)
 }
 
-private const val MAX_QUEUE_REPORT_AGE_MILLIS = 2 * 60 * 60 * 1000L
+private const val MAX_QUEUE_REPORT_AGE_MILLIS = 4 * 60 * 60 * 1000L
 
 internal fun estimateQueueWait(
     reports: List<QueueReport>,

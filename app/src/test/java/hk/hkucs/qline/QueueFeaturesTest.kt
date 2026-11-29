@@ -45,7 +45,7 @@ class QueueFeaturesTest {
     fun tuningIgnoresIdleGapsAndBlendsNormalOnes() {
         val now = 100 * 60_000L
         assertEquals(5L, tunedMinutesPerPerson(5, null, now))
-        assertEquals(5L, tunedMinutesPerPerson(5, now - 45 * 60_000L, now))
+        assertEquals(5L, tunedMinutesPerPerson(5, now - 90 * 60_000L, now))
         assertEquals(7L, tunedMinutesPerPerson(5, now - 9 * 60_000L, now))
     }
 
@@ -79,9 +79,9 @@ class QueueFeaturesTest {
     @Test
     fun accuracyAndRewardsNeedEnoughCheckedReports() {
         assertFalse(ReporterAccuracy(2, 2).isEstablished)
-        assertTrue(ReportRewards.unlocked(ReporterAccuracy(4, 4)).isEmpty())
-        assertEquals(1, ReportRewards.unlocked(ReporterAccuracy(5, 6)).size)
-        assertTrue(ReportRewards.unlocked(ReporterAccuracy(5, 10)).isEmpty())
+        assertTrue(ReportRewards.unlocked(ReporterAccuracy(9, 9)).isEmpty())
+        assertEquals(1, ReportRewards.unlocked(ReporterAccuracy(10, 12)).size)
+        assertTrue(ReportRewards.unlocked(ReporterAccuracy(10, 20)).isEmpty())
     }
 
     @Test

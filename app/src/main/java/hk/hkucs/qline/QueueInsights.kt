@@ -6,7 +6,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.roundToLong
 
-private const val MAX_TUNING_GAP_MINUTES = 30.0
+private const val MAX_TUNING_GAP_MINUTES = 60.0
 private const val MIN_TUNING_GAP_MINUTES = 0.5
 
 /**

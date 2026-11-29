@@ -102,6 +102,39 @@ object QueueSchedule {
         return activeClose ?: now
     }
 
+    /** Start of the current business day: the restaurant's most recent closing time (6 AM if unknown). */
+    fun businessDayStartMillis(
+        restaurant: Restaurant?,
+        nowMillis: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = HONG_KONG
+    ): Long {
+        val now = Instant.ofEpochMilli(nowMillis).atZone(zoneId).toLocalDateTime()
+        val dailyClose = when {
+            restaurant == null -> null
+            restaurant.id == DemoData.LATE_DEMO_RESTAURANT_ID -> DemoData.LATE_DEMO_CLOSING_TIME
+            restaurant.hasFixedDemoHours -> DemoData.PARTNER_DEMO_CLOSING_TIME
+            else -> restaurant.closingTime
+        }?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
+        val lastClose = if (dailyClose != null) {
+            val today = LocalDateTime.of(now.toLocalDate(), dailyClose)
+            if (today > now) today.minusDays(1) else today
+        } else {
+            restaurant?.openingPeriods.orEmpty().flatMap { period ->
+                (0L..8L).map { daysAgo ->
+                    val openDate = now.toLocalDate().minusDays(daysAgo)
+                    val closeDays = (period.closeDayOfWeek - period.openDayOfWeek + 7) % 7
+                    val sameDayWrap = closeDays == 0 && period.closeMinuteOfDay <= period.openMinuteOfDay
+                    val closeDate = openDate.plusDays(if (sameDayWrap) 1 else closeDays.toLong())
+                    openDate to LocalDateTime.of(closeDate, minuteOfDay(period.closeMinuteOfDay))
+                }.filter { (date, close) -> date.dayOfWeek.value == period.openDayOfWeek && close <= now }
+                    .map { it.second }
+            }.maxOrNull()
+        }
+        val start = lastClose ?: LocalDateTime.of(now.toLocalDate(), LocalTime.of(Ticket.BUSINESS_DAY_START_HOUR, 0))
+            .let { if (now < it) it.minusDays(1) else it }
+        return start.atZone(zoneId).toInstant().toEpochMilli()
+    }
+
     private fun minuteOfDay(minutes: Int) = LocalTime.of((minutes / 60) % 24, minutes % 60)
 }
 
