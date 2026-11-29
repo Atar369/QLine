@@ -210,6 +210,7 @@ service cloud.firestore {
         && (resource == null
           ? ticketId.matches('.*_' + request.auth.uid)
           : (resource.data.userId == request.auth.uid || staffFor(resource.data.queueId)));
+
       allow create: if validTicketCreate(ticketId);
       allow update: if (staffFor(resource.data.queueId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'calledAt'])
