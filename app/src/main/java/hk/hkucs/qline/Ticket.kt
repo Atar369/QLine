@@ -4,13 +4,15 @@ data class Ticket(
     val queueId: String = "",
     val number: Long = 0,
     val userId: String = "",
-    val status: String = WAITING
+    val status: String = WAITING,
+    val queueLine: String = Queue.DEFAULT_LINE
 ) {
     fun toMap() = mapOf(
         "queueId" to queueId,
         "number" to number,
         "userId" to userId,
-        "status" to status
+        "status" to status,
+        "queueLine" to queueLine
     )
 
     companion object {

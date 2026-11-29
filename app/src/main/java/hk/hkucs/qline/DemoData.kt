@@ -61,7 +61,8 @@ object DemoData {
             address = "Demo restaurant · Central, Hong Kong",
             latitude = 22.3000,
             longitude = 114.1650,
-            isPartner = true
+            isPartner = true,
+            queueLines = Queue.SUPPORTED_LINES
         ),
         Restaurant(
             id = REPORT_DEMO_RESTAURANT_ID,

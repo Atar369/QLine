@@ -1,5 +1,7 @@
 package hk.hkucs.qline
 
+import com.google.android.libraries.places.api.model.PhotoMetadata
+
 data class Restaurant(
     val id: String,
     val name: String,
@@ -12,7 +14,9 @@ data class Restaurant(
     val openingPeriods: List<RestaurantOpeningPeriod> = emptyList(),
     val rating: Double? = null,
     val ratingCount: Int? = null,
-    val priceLevel: Int? = null
+    val priceLevel: Int? = null,
+    val queueLines: List<String> = listOf(Queue.DEFAULT_LINE),
+    val photoMetadata: PhotoMetadata? = null
 )
 
 data class RestaurantOpeningPeriod(
@@ -28,7 +32,8 @@ data class PartnerRestaurant(
     val address: String = "",
     val latitude: Double = 0.0,
     val longitude: Double = 0.0,
-    val active: Boolean = true
+    val active: Boolean = true,
+    val queueLines: List<String>? = null
 ) {
     fun asRestaurant(id: String) = Restaurant(
         id = id,
@@ -37,7 +42,14 @@ data class PartnerRestaurant(
         address = address,
         latitude = latitude,
         longitude = longitude,
-        isPartner = true
+        isPartner = true,
+        queueLines = Queue.supportedLines(
+            queueLines ?: if (id == DemoData.PARTNER_DEMO_RESTAURANT_ID) {
+                Queue.SUPPORTED_LINES
+            } else {
+                listOf(Queue.DEFAULT_LINE)
+            }
+        )
     )
 }
 

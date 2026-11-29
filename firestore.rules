@@ -18,21 +18,44 @@ service cloud.firestore {
           .data.restaurantIds.hasAny([restaurantId]);
     }
 
+    function supportedQueueLine(line) {
+      return line in ['A', 'B', 'C'];
+    }
+
+    function queueDocumentId(restaurantId, line) {
+      return line == 'A' ? restaurantId : restaurantId + '_' + line;
+    }
+
+    function staffForQueueDocument(queueId, data) {
+      let restaurantId = data.get('restaurantId', queueId);
+      let line = data.get('queueLine', 'A');
+      return staffFor(restaurantId)
+        && supportedQueueLine(line)
+        && queueId == queueDocumentId(restaurantId, line);
+    }
+
     function priorWaitingNumbers() {
       return resource.data.get('waitingNumbers', []);
     }
 
-    function validQueueJoin(restaurantId) {
+    function validQueueJoin(queueId) {
+      let restaurantId = resource.data.get('restaurantId', queueId);
+      let line = resource.data.get('queueLine', 'A');
       let prior = priorWaitingNumbers();
       let ticketPath = /databases/$(database)/documents/tickets/$(restaurantId + '_' + request.auth.uid);
       let ticket = getAfter(ticketPath);
       return signedIn()
+        && supportedQueueLine(line)
+        && queueId == queueDocumentId(restaurantId, line)
         && activePartner(restaurantId)
         && existsAfter(ticketPath)
         && ticket.data.userId == request.auth.uid
         && ticket.data.queueId == restaurantId
+        && ticket.data.get('queueLine', 'A') == line
         && ticket.data.number == resource.data.nextTicketNumber
         && ticket.data.status == 'WAITING'
+        && request.resource.data.get('restaurantId', restaurantId) == restaurantId
+        && request.resource.data.get('queueLine', line) == line
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['nextTicketNumber', 'waitingNumbers'])
         && resource.data.isOpen == true
@@ -43,20 +66,28 @@ service cloud.firestore {
         && request.resource.data.waitingNumbers.hasAny([resource.data.nextTicketNumber]);
     }
 
-    function validInitialQueueJoin(restaurantId) {
+    function validInitialQueueJoin(queueId) {
+      let restaurantId = request.resource.data.get('restaurantId', queueId);
+      let line = request.resource.data.get('queueLine', 'A');
       let ticketPath = /databases/$(database)/documents/tickets/$(restaurantId + '_' + request.auth.uid);
       let ticket = getAfter(ticketPath);
       return signedIn()
+        && supportedQueueLine(line)
+        && queueId == queueDocumentId(restaurantId, line)
         && activePartner(restaurantId)
         && existsAfter(ticketPath)
         && ticket.data.userId == request.auth.uid
         && ticket.data.queueId == restaurantId
+        && ticket.data.get('queueLine', 'A') == line
         && ticket.data.number == 1
         && ticket.data.status == 'WAITING'
         && request.resource.data.keys().hasOnly([
-          'name', 'currentTicketNumber', 'nextTicketNumber', 'minutesPerPerson', 'isOpen', 'waitingNumbers'
+          'name', 'currentTicketNumber', 'nextTicketNumber', 'minutesPerPerson', 'isOpen', 'waitingNumbers',
+          'restaurantId', 'queueLine'
         ])
         && request.resource.data.name is string
+        && request.resource.data.get('restaurantId', restaurantId) == restaurantId
+        && request.resource.data.get('queueLine', line) == line
         && request.resource.data.minutesPerPerson is int
         && request.resource.data.minutesPerPerson >= 1
         && request.resource.data.minutesPerPerson <= 60
@@ -66,13 +97,20 @@ service cloud.firestore {
         && request.resource.data.isOpen == true;
     }
 
-    function validQueueCancellation(restaurantId) {
+    function validQueueCancellation(queueId) {
+      let restaurantId = resource.data.get('restaurantId', queueId);
+      let line = resource.data.get('queueLine', 'A');
       let ticketPath = /databases/$(database)/documents/tickets/$(restaurantId + '_' + request.auth.uid);
       let ticket = get(ticketPath);
       let updatedTicket = getAfter(ticketPath);
       let prior = priorWaitingNumbers();
       return signedIn()
+        && supportedQueueLine(line)
+        && queueId == queueDocumentId(restaurantId, line)
+        && activePartner(restaurantId)
         && exists(ticketPath)
+        && ticket.data.queueId == restaurantId
+        && ticket.data.get('queueLine', 'A') == line
         && ticket.data.status == 'WAITING'
         && updatedTicket.data.status == 'CANCELLED'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['waitingNumbers'])
@@ -92,31 +130,63 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    match /queues/{restaurantId} {
+    match /queues/{queueId} {
       allow read: if signedIn();
-      allow create: if staffFor(restaurantId) || validInitialQueueJoin(restaurantId);
-      allow update: if staffFor(restaurantId)
-        || validQueueJoin(restaurantId)
-        || validQueueCancellation(restaurantId);
+      allow create: if staffForQueueDocument(queueId, request.resource.data)
+        || validInitialQueueJoin(queueId);
+      allow update: if staffForQueueDocument(queueId, resource.data)
+        || validQueueJoin(queueId)
+        || validQueueCancellation(queueId);
       allow delete: if false;
+    }
+
+    function validTicketCreate(ticketId) {
+      let restaurantId = request.resource.data.queueId;
+      let line = request.resource.data.get('queueLine', 'A');
+      let queueId = queueDocumentId(restaurantId, line);
+      let queuePath = /databases/$(database)/documents/queues/$(queueId);
+      let queue = getAfter(queuePath);
+      return signedIn()
+        && request.resource.data.keys().hasOnly(['queueId', 'number', 'userId', 'status', 'queueLine'])
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.queueId is string
+        && supportedQueueLine(line)
+        && request.resource.data.number is int
+        && activePartner(restaurantId)
+        && request.resource.data.status == 'WAITING'
+        && ticketId == restaurantId + '_' + request.auth.uid
+        && existsAfter(queuePath)
+        && queue.data.get('restaurantId', restaurantId) == restaurantId
+        && queue.data.get('queueLine', 'A') == line
+        && queue.data.nextTicketNumber == request.resource.data.number + 1
+        && queue.data.waitingNumbers.hasAny([request.resource.data.number]);
+    }
+
+    function validTicketRejoin() {
+      let restaurantId = resource.data.queueId;
+      let line = request.resource.data.get('queueLine', 'A');
+      let queueId = queueDocumentId(restaurantId, line);
+      let queuePath = /databases/$(database)/documents/queues/$(queueId);
+      let queue = getAfter(queuePath);
+      return signedIn()
+        && resource.data.userId == request.auth.uid
+        && resource.data.status in ['DONE', 'CANCELLED']
+        && request.resource.data.status == 'WAITING'
+        && supportedQueueLine(line)
+        && activePartner(restaurantId)
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['number', 'status', 'queueLine'])
+        && existsAfter(queuePath)
+        && queue.data.get('restaurantId', restaurantId) == restaurantId
+        && queue.data.get('queueLine', 'A') == line
+        && queue.data.nextTicketNumber == request.resource.data.number + 1
+        && queue.data.waitingNumbers.hasAny([request.resource.data.number]);
     }
 
     match /tickets/{ticketId} {
       allow read: if signedIn()
         && (resource.data.userId == request.auth.uid || staffFor(resource.data.queueId));
-      allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['queueId', 'number', 'userId', 'status'])
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.queueId is string
-        && request.resource.data.number is int
-        && activePartner(request.resource.data.queueId)
-        && request.resource.data.status == 'WAITING'
-        && ticketId == request.resource.data.queueId + '_' + request.auth.uid
-        && existsAfter(/databases/$(database)/documents/queues/$(request.resource.data.queueId))
-        && getAfter(/databases/$(database)/documents/queues/$(request.resource.data.queueId))
-          .data.nextTicketNumber == request.resource.data.number + 1
-        && getAfter(/databases/$(database)/documents/queues/$(request.resource.data.queueId))
-          .data.waitingNumbers.hasAny([request.resource.data.number]);
+      allow create: if validTicketCreate(ticketId);
       allow update: if (staffFor(resource.data.queueId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))
         || (signedIn()
@@ -124,16 +194,7 @@ service cloud.firestore {
           && resource.data.status == 'WAITING'
           && request.resource.data.status == 'CANCELLED'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))
-        || (signedIn()
-          && resource.data.userId == request.auth.uid
-          && resource.data.status in ['DONE', 'CANCELLED']
-          && request.resource.data.status == 'WAITING'
-          && activePartner(resource.data.queueId)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['number', 'status'])
-          && getAfter(/databases/$(database)/documents/queues/$(resource.data.queueId))
-            .data.nextTicketNumber == request.resource.data.number + 1
-          && getAfter(/databases/$(database)/documents/queues/$(resource.data.queueId))
-            .data.waitingNumbers.hasAny([request.resource.data.number]));
+        || validTicketRejoin();
       allow delete: if false;
     }
 
