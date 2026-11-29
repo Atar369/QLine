@@ -18,6 +18,14 @@ class DemoQueueRulesTest {
     }
 
     @Test
+    fun everyPartnerUsesPartySizeLinesButOnlyTwoDemosHaveFixedHours() {
+        val always = DemoData.restaurants.first { it.id == DemoData.ALWAYS_OPEN_DEMO_RESTAURANT_ID }
+        assertEquals(true, always.usesPartySizeLines)
+        assertEquals(false, always.hasFixedDemoHours)
+        assertEquals(QueueAvailabilityStatus.UNRESTRICTED, QueueSchedule.availability(always).status)
+    }
+
+    @Test
     fun demoQueueRunsExactlySevenToEleven() {
         assertEquals(QueueAvailabilityStatus.CLOSED, statusAt(6, 59))
         assertEquals(QueueAvailabilityStatus.OPEN, statusAt(7))

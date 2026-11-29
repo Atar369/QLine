@@ -49,7 +49,7 @@ object QueueSchedule {
         if (restaurant.id == DemoData.LATE_DEMO_RESTAURANT_ID) {
             return demoAvailability(now, DemoData.LATE_DEMO_OPENING_TIME, DemoData.LATE_DEMO_CLOSING_TIME)
         }
-        if (restaurant.isPartySizeLineDemo) {
+        if (restaurant.hasFixedDemoHours) {
             return demoAvailability(now, DemoData.PARTNER_DEMO_OPENING_TIME, DemoData.PARTNER_DEMO_CLOSING_TIME)
         }
         val closeAt = closeDateTime(restaurant, now) ?: return QueueAvailability(QueueAvailabilityStatus.UNRESTRICTED)
