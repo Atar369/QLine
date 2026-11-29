@@ -103,6 +103,7 @@ private fun SignInScreen(auth: FirebaseAuth) {
     val confirmState = rememberTextFieldState()
     var showPassword by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var unverified by remember { mutableStateOf(false) }
     var isSignUp by remember { mutableStateOf(false) }
     var isRestaurantSignIn by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -117,6 +118,7 @@ private fun SignInScreen(auth: FirebaseAuth) {
                     signedIn.sendEmailVerification().addOnCompleteListener { sent ->
                         auth.signOut()
                         busy = false
+                        unverified = true
                         if (sent.isSuccessful) {
                             notice = "Your email isn't verified yet. We sent a new verification link to " +
                                 "${emailAddress.trim()}. Check your inbox (and spam folder), tap the link, then sign in again."
@@ -202,6 +204,46 @@ private fun SignInScreen(auth: FirebaseAuth) {
         if (error != null) {
             Spacer(Modifier.height(10.dp))
             Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+        if (!isRestaurantSignIn && !isSignUp) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(
+                    enabled = !busy,
+                    onClick = {
+                        notice = null
+                        error = null
+                        if (email.isBlank()) {
+                            error = "Enter your email above, then tap Forgot password."
+                        } else {
+                            busy = true
+                            auth.sendPasswordResetEmail(email.trim()).addOnCompleteListener { sent ->
+                                busy = false
+                                if (sent.isSuccessful) {
+                                    notice = "If an account exists for ${email.trim()}, we sent a password reset link. " +
+                                        "It expires in about 1 hour. Check your inbox and spam folder."
+                                } else {
+                                    error = sent.exception?.localizedMessage ?: "Could not send the reset email."
+                                }
+                            }
+                        }
+                    }
+                ) { Text("Forgot password?") }
+                if (unverified) {
+                    TextButton(
+                        enabled = !busy,
+                        onClick = {
+                            notice = null
+                            error = null
+                            val pw = passwordState.text.toString()
+                            if (email.isBlank() || pw.isEmpty()) {
+                                error = "Enter your email and password, then tap Resend."
+                            } else {
+                                signIn(email, pw, requireVerified = true)
+                            }
+                        }
+                    ) { Text("Resend verification email") }
+                }
+            }
         }
         Spacer(Modifier.height(18.dp))
         Button(
