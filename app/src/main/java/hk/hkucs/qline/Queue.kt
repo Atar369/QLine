@@ -45,11 +45,14 @@ data class Queue(
     }
 }
 
-/** The demo restaurant assigns queue lines by party size and has fixed opening hours. */
-val Restaurant.isPartySizeLineDemo: Boolean get() = id == DemoData.PARTNER_DEMO_RESTAURANT_ID || id == DemoData.LATE_DEMO_RESTAURANT_ID
+/** Every partner restaurant uses the same A/B/C queue lines, assigned by party size. */
+val Restaurant.usesPartySizeLines: Boolean get() = isPartner
+
+/** Only these two demo restaurants have fixed opening hours. */
+val Restaurant.hasFixedDemoHours: Boolean get() = id == DemoData.PARTNER_DEMO_RESTAURANT_ID || id == DemoData.LATE_DEMO_RESTAURANT_ID
 
 object PartySizeLines {
-    const val DEMO_MAX_PARTY_SIZE = 7L
+    const val MAX_PARTY_SIZE = 7L
 
     fun lineFor(partySize: Long): String = when {
         partySize <= 2 -> "A"

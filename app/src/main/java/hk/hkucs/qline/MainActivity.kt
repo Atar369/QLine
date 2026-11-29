@@ -615,7 +615,7 @@ private fun RestaurantDetails(restaurant: Restaurant, uid: String, content: @Com
 private fun CustomerPanel(restaurant: Restaurant) {
     var queue by remember(restaurant.id) { mutableStateOf<Queue?>(null) }
     var mine by remember(restaurant.id) { mutableStateOf<Ticket?>(null) }
-    val queueLines = Queue.supportedLines(restaurant.queueLines)
+    val queueLines = restaurant.activeQueueLines()
     var selectedLine by remember(restaurant.id) {
         mutableStateOf(queueLines.first())
     }
@@ -671,23 +671,22 @@ private fun CustomerPanel(restaurant: Restaurant) {
     val eta = ahead * (queue?.minutesPerPerson ?: 5)
     val isOpen = queue?.isOpen ?: true
     val availability = QueueSchedule.availability(restaurant, clockMillis)
-    val requiredLine = if (restaurant.isPartySizeLineDemo) PartySizeLines.lineFor(partySize) else null
-    val wrongLine = requiredLine != null && requiredLine != selectedLine
-    val maxParty = if (restaurant.isPartySizeLineDemo) PartySizeLines.DEMO_MAX_PARTY_SIZE else Ticket.MAX_PARTY_SIZE
+    val ticketLine = if (restaurant.usesPartySizeLines) PartySizeLines.lineFor(partySize) else selectedLine
+    val maxParty = if (restaurant.usesPartySizeLines) PartySizeLines.MAX_PARTY_SIZE else Ticket.MAX_PARTY_SIZE
     val canJoin = isOpen && availability.acceptsWalkIns
     val ticket = mine
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         queueError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         ticketError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (ticket == null && queueLines.size > 1) {
-            QueueLineSelector(
+        if (queueLines.size > 1) {
+            QueueLinesOverview(
+                restaurantId = restaurant.id,
                 lines = queueLines,
                 selectedLine = selectedLine,
-                onLineSelected = { selectedLine = it },
-                label = if (restaurant.isPartySizeLineDemo) "Queue lines by party size (tap to view)"
-                else "Choose your queue ticket",
-                showPartyRanges = restaurant.isPartySizeLineDemo
+                myLine = ticket?.queueLine,
+                showPartyRanges = restaurant.usesPartySizeLines,
+                onLineSelected = { selectedLine = it }
             )
         }
         Card(
@@ -785,7 +784,7 @@ private fun CustomerPanel(restaurant: Restaurant) {
                     OutlinedButton(
                         onClick = {
                             partySize--
-                            if (restaurant.isPartySizeLineDemo) selectedLine = PartySizeLines.lineFor(partySize)
+                            if (restaurant.usesPartySizeLines) selectedLine = PartySizeLines.lineFor(partySize)
                         },
                         enabled = partySize > Ticket.MIN_PARTY_SIZE,
                         contentPadding = ButtonDefaults.ContentPadding
@@ -794,17 +793,16 @@ private fun CustomerPanel(restaurant: Restaurant) {
                     OutlinedButton(
                         onClick = {
                             partySize++
-                            if (restaurant.isPartySizeLineDemo) selectedLine = PartySizeLines.lineFor(partySize)
+                            if (restaurant.usesPartySizeLines) selectedLine = PartySizeLines.lineFor(partySize)
                         },
                         enabled = partySize < maxParty,
                         contentPadding = ButtonDefaults.ContentPadding
                     ) { Text("+") }
                 }
             }
-            if (wrongLine) {
+            if (restaurant.usesPartySizeLines) {
                 Text(
-                    "A party of $partySize queues in Line $requiredLine (${PartySizeLines.rangeLabel(requiredLine!!)}). " +
-                        "Line $selectedLine is for ${PartySizeLines.rangeLabel(selectedLine)}.",
+                    "A party of $partySize queues in Line $ticketLine (${PartySizeLines.rangeLabel(ticketLine)}).",
                     color = Paprika,
                     style = MaterialTheme.typography.labelLarge
                 )
@@ -812,16 +810,16 @@ private fun CustomerPanel(restaurant: Restaurant) {
             Button(
                 onClick = {
                     busy = true; status = null
-                    takeTicket(restaurant, uid, selectedLine, partySize) { result, message ->
+                    takeTicket(restaurant, uid, ticketLine, partySize) { result, message ->
                         busy = false
                         status = message ?: if (result?.alreadyActive == true) {
                             "You already have an active ticket here."
                         } else {
-                            "Your Line $selectedLine ticket is ready."
+                            "Your Line $ticketLine ticket is ready."
                         }
                     }
                 },
-                enabled = !busy && canJoin && !wrongLine,
+                enabled = !busy && canJoin,
                 modifier = Modifier.fillMaxWidth().height(54.dp),
                 shape = RoundedCornerShape(16.dp)
             ) {
@@ -830,8 +828,7 @@ private fun CustomerPanel(restaurant: Restaurant) {
                     when {
                         !isOpen -> "Queue paused"
                         !availability.acceptsWalkIns -> "Walk-in queue closed"
-                        wrongLine -> "Switch to Line $requiredLine for a party of $partySize"
-                        else -> "Take Line $selectedLine ticket"
+                        else -> "Take Line $ticketLine ticket"
                     },
                     fontWeight = FontWeight.SemiBold
                 )
@@ -855,7 +852,7 @@ private fun CustomerPanel(restaurant: Restaurant) {
 @Composable
 private fun StaffPanel(restaurant: Restaurant) {
     var queue by remember(restaurant.id) { mutableStateOf<Queue?>(null) }
-    val queueLines = Queue.supportedLines(restaurant.queueLines)
+    val queueLines = restaurant.activeQueueLines()
     var selectedLine by remember(restaurant.id) {
         mutableStateOf(queueLines.first())
     }
@@ -919,7 +916,7 @@ private fun StaffPanel(restaurant: Restaurant) {
                 selectedLine = selectedLine,
                 onLineSelected = { selectedLine = it },
                 label = "Manage queue line",
-                showPartyRanges = restaurant.isPartySizeLineDemo
+                showPartyRanges = restaurant.usesPartySizeLines
             )
         }
         queueError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -999,6 +996,78 @@ private fun StaffPanel(restaurant: Restaurant) {
     }
 }
 
+private fun Restaurant.activeQueueLines(): List<String> =
+    if (usesPartySizeLines) Queue.SUPPORTED_LINES else Queue.supportedLines(queueLines)
+
+/** Shows every line's live progress at once; tapping a line shows its details below. */
+@Composable
+private fun QueueLinesOverview(
+    restaurantId: String,
+    lines: List<String>,
+    selectedLine: String,
+    myLine: String?,
+    showPartyRanges: Boolean,
+    onLineSelected: (String) -> Unit
+) {
+    val queues = remember(restaurantId) { mutableStateMapOf<String, Queue>() }
+    DisposableEffect(restaurantId, lines) {
+        val registrations = lines.map { line ->
+            db.collection("queues").document(Queue.documentId(restaurantId, line))
+                .addSnapshotListener { snap, _ ->
+                    val value = snap?.toObject(Queue::class.java)
+                    if (value == null) queues.remove(line) else queues[line] = value
+                }
+        }
+        onDispose { registrations.forEach { it.remove() } }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            if (showPartyRanges) "Queue lines by party size (tap to view)" else "Queue lines (tap to view)",
+            color = Muted,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            lines.forEach { line ->
+                val queue = queues[line]
+                val selected = line == selectedLine
+                val textColor = if (selected) Color.White else Ink
+                Card(
+                    onClick = { onLineSelected(line) },
+                    modifier = Modifier.weight(1f),
+                    colors = CardDefaults.cardColors(containerColor = if (selected) Teal else Color.White),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Line $line", color = textColor, fontWeight = FontWeight.Bold)
+                        if (showPartyRanges) {
+                            Text(PartySizeLines.rangeLabel(line), color = textColor, style = MaterialTheme.typography.labelSmall)
+                        }
+                        Text(
+                            "Serving ${numberLabel(queue?.currentTicketNumber ?: 0L)}",
+                            color = textColor,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Text(
+                            "${queue?.waitingNumbers?.size ?: 0} waiting",
+                            color = textColor,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                        if (line == myLine) {
+                            Text(
+                                "Your line",
+                                color = if (selected) Color.White else Paprika,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun QueueLineSelector(
     lines: List<String>,
@@ -1066,7 +1135,7 @@ private fun takeTicket(
         callback(null, "Could not take a ticket: ${availability.message()}")
         return
     }
-    if (restaurant.isPartySizeLineDemo && PartySizeLines.lineFor(partySize) != line) {
+    if (restaurant.usesPartySizeLines && PartySizeLines.lineFor(partySize) != line) {
         callback(null, "Could not take a ticket: a party of $partySize must join Line ${PartySizeLines.lineFor(partySize)}.")
         return
     }
