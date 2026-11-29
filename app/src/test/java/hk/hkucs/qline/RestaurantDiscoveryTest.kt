@@ -18,7 +18,7 @@ class RestaurantDiscoveryTest {
             restaurants = restaurants,
             center = center,
             maxDistanceMeters = 500,
-            cuisines = setOf("Japanese restaurant"),
+            cuisines = setOf("Sushi & Japanese"),
             minPriceLevel = 2,
             maxPriceLevel = 3,
             sort = RestaurantSort.NAME

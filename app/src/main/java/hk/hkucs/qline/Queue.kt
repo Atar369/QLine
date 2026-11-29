@@ -1,5 +1,7 @@
 package hk.hkucs.qline
 
+import com.google.firebase.Timestamp
+
 data class Queue(
     val name: String = "",
     val currentTicketNumber: Long = 0,
@@ -8,7 +10,8 @@ data class Queue(
     val isOpen: Boolean = true,
     val waitingNumbers: List<Long> = emptyList(),
     val restaurantId: String = "",
-    val queueLine: String = DEFAULT_LINE
+    val queueLine: String = DEFAULT_LINE,
+    val lastCalledAt: Timestamp? = null
 ) {
     fun peopleAheadOf(ticketNumber: Long) =
         waitingNumbers.count { it > currentTicketNumber && it < ticketNumber }

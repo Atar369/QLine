@@ -24,7 +24,7 @@ internal fun filterAndSortRestaurants(
 ): List<Restaurant> {
     val filtered = restaurants.filter { restaurant ->
         distanceMeters(center, LatLng(restaurant.latitude, restaurant.longitude)) <= maxDistanceMeters &&
-            (cuisines.isEmpty() || restaurant.cuisine in cuisines) &&
+            (cuisines.isEmpty() || restaurant.foodCategory.label in cuisines) &&
             (minPriceLevel == 0 && maxPriceLevel == 4 ||
                 restaurant.priceLevel?.let { it in minPriceLevel..maxPriceLevel } == true)
     }

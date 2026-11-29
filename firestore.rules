@@ -140,6 +140,10 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    function validPartySize(data) {
+      return data.partySize is int && data.partySize >= 1 && data.partySize <= 10;
+    }
+
     function validTicketCreate(ticketId) {
       let restaurantId = request.resource.data.queueId;
       let line = request.resource.data.get('queueLine', 'A');
@@ -147,7 +151,11 @@ service cloud.firestore {
       let queuePath = /databases/$(database)/documents/queues/$(queueId);
       let queue = getAfter(queuePath);
       return signedIn()
-        && request.resource.data.keys().hasOnly(['queueId', 'number', 'userId', 'status', 'queueLine'])
+        && request.resource.data.keys().hasOnly([
+          'queueId', 'number', 'userId', 'status', 'queueLine', 'partySize', 'joinedAt'
+        ])
+        && validPartySize(request.resource.data)
+        && request.resource.data.joinedAt == request.time
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.queueId is string
         && supportedQueueLine(line)
@@ -175,7 +183,10 @@ service cloud.firestore {
         && supportedQueueLine(line)
         && activePartner(restaurantId)
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['number', 'status', 'queueLine'])
+          .hasOnly(['number', 'status', 'queueLine', 'partySize', 'joinedAt', 'calledAt'])
+        && !('calledAt' in request.resource.data)
+        && validPartySize(request.resource.data)
+        && request.resource.data.joinedAt == request.time
         && existsAfter(queuePath)
         && queue.data.get('restaurantId', restaurantId) == restaurantId
         && queue.data.get('queueLine', 'A') == line
@@ -188,7 +199,9 @@ service cloud.firestore {
         && (resource.data.userId == request.auth.uid || staffFor(resource.data.queueId));
       allow create: if validTicketCreate(ticketId);
       allow update: if (staffFor(resource.data.queueId)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'calledAt'])
+          && (!('calledAt' in request.resource.data.diff(resource.data).affectedKeys())
+            || request.resource.data.calledAt == request.time))
         || (signedIn()
           && resource.data.userId == request.auth.uid
           && resource.data.status == 'WAITING'
@@ -198,10 +211,18 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    function notSuspended() {
+      let moderationPath = /databases/$(database)/documents/userModeration/$(request.auth.uid);
+      return !exists(moderationPath)
+        || get(moderationPath).data.get('suspendedUntil', null) == null
+        || get(moderationPath).data.suspendedUntil <= request.time;
+    }
+
     function validQueueReport(reportId) {
       let restaurantId = request.resource.data.restaurantId;
       let rateLimitPath = /databases/$(database)/documents/queueReportRateLimits/$(request.auth.uid)/restaurants/$(restaurantId);
       return signedIn()
+        && notSuspended()
         && request.resource.data.keys().hasOnly([
           'restaurantId', 'userId', 'queueLine', 'currentTicketNumber', 'ticketNumber', 'createdAt', 'isQueueReset'
         ])
@@ -248,6 +269,134 @@ service cloud.firestore {
       allow create: if validRateLimitWrite();
       allow update: if validRateLimitWrite()
         && request.time >= resource.data.lastReportedAt + duration.value(15, 'm');
+      allow delete: if false;
+    }
+
+    match /serviceLogs/{logId} {
+      allow read: if staffFor(resource.data.restaurantId);
+      allow create: if request.resource.data.keys().hasOnly([
+          'restaurantId', 'queueLine', 'ticketNumber', 'partySize', 'joinedAt', 'calledAt'
+        ])
+        && staffFor(request.resource.data.restaurantId)
+        && supportedQueueLine(request.resource.data.queueLine)
+        && request.resource.data.ticketNumber is int
+        && validPartySize(request.resource.data)
+        && request.resource.data.joinedAt is timestamp
+        && request.resource.data.calledAt == request.time;
+      allow update, delete: if false;
+    }
+
+    function validSavedRestaurant(restaurantId) {
+      let d = request.resource.data;
+      return signedIn()
+        && d.keys().hasOnly([
+          'name', 'cuisine', 'address', 'latitude', 'longitude', 'isPartner', 'queueLines', 'closingTime', 'savedAt'
+        ])
+        && d.name is string && d.name.size() <= 120
+        && d.cuisine is string && d.cuisine.size() <= 80
+        && d.address is string && d.address.size() <= 240
+        && d.latitude is number && d.longitude is number
+        && d.isPartner is bool
+        && d.queueLines is list && d.queueLines.size() <= 3
+        && (d.closingTime == null || d.closingTime is string)
+        && d.savedAt == request.time;
+    }
+
+    match /users/{userId}/favorites/{restaurantId} {
+      allow read, delete: if signedIn() && request.auth.uid == userId;
+      allow create, update: if request.auth.uid == userId && validSavedRestaurant(restaurantId);
+    }
+
+    match /users/{userId}/history/{restaurantId} {
+      allow read: if signedIn() && request.auth.uid == userId;
+      allow create, update: if request.auth.uid == userId && validSavedRestaurant(restaurantId);
+      allow delete: if false;
+    }
+
+    function validVerdict(reportId) {
+      let d = request.resource.data;
+      let previous = get(/databases/$(database)/documents/queueReports/$(reportId));
+      let later = getAfter(/databases/$(database)/documents/queueReports/$(d.verifierReportId));
+      return signedIn()
+        && d.keys().hasOnly([
+          'reportId', 'reporterId', 'verifierId', 'verifierReportId', 'restaurantId', 'consistent', 'createdAt'
+        ])
+        && d.reportId == reportId
+        && d.verifierId == request.auth.uid
+        && d.reporterId == previous.data.userId
+        && previous.data.userId != request.auth.uid
+        && later.data.userId == request.auth.uid
+        && d.restaurantId == previous.data.restaurantId
+        && later.data.restaurantId == previous.data.restaurantId
+        && later.data.queueLine == previous.data.queueLine
+        && later.data.isQueueReset == false
+        && later.data.createdAt == request.time
+        && d.createdAt == request.time
+        && request.time < previous.data.createdAt + duration.value(2, 'h')
+        && d.consistent == (later.data.currentTicketNumber >= previous.data.currentTicketNumber);
+    }
+
+    match /reportVerdicts/{reportId} {
+      allow read: if signedIn();
+      allow create: if validVerdict(reportId);
+      allow update, delete: if false;
+    }
+
+    function validReportFlag(flagId) {
+      let d = request.resource.data;
+      let report = get(/databases/$(database)/documents/queueReports/$(d.reportId));
+      let rateLimitPath = /databases/$(database)/documents/queueReportRateLimits/$(request.auth.uid)/restaurants/$(report.data.restaurantId);
+      let moderationPath = /databases/$(database)/documents/userModeration/$(report.data.userId);
+      return signedIn()
+        && d.keys().hasOnly(['reportId', 'reportUserId', 'flaggerId', 'restaurantId', 'createdAt'])
+        && d.flaggerId == request.auth.uid
+        && flagId == d.reportId + '_' + request.auth.uid
+        && d.reportUserId == report.data.userId
+        && d.reportUserId != request.auth.uid
+        && d.restaurantId == report.data.restaurantId
+        && d.createdAt == request.time
+        && exists(rateLimitPath)
+        && getAfter(moderationPath).data.lastFlagId == flagId;
+    }
+
+    match /reportFlags/{flagId} {
+      allow read: if signedIn() && resource.data.flaggerId == request.auth.uid;
+      allow create: if validReportFlag(flagId);
+      allow update, delete: if false;
+    }
+
+    function validModerationWrite(userId) {
+      let d = request.resource.data;
+      let flagPath = /databases/$(database)/documents/reportFlags/$(d.lastFlagId);
+      let flagger = request.auth.uid;
+      let prevFlaggers = resource == null ? [] : resource.data.get('flaggerIds', []);
+      let prevStrikes = resource == null ? 0 : resource.data.get('strikes', 0);
+      let prevSuspension = resource == null ? null : resource.data.get('suspendedUntil', null);
+      let reachesLimit = prevFlaggers.size() + 1 >= 3;
+      return signedIn()
+        && d.keys().hasOnly(['flaggerIds', 'strikes', 'suspendedUntil', 'lastFlagId'])
+        && d.lastFlagId is string
+        && !exists(flagPath)
+        && existsAfter(flagPath)
+        && getAfter(flagPath).data.flaggerId == flagger
+        && getAfter(flagPath).data.reportUserId == userId
+        && !(flagger in prevFlaggers)
+        && (prevSuspension == null || prevSuspension <= request.time)
+        && (reachesLimit
+          ? (d.flaggerIds.size() == 0
+            && d.strikes == prevStrikes + 1
+            && d.suspendedUntil > request.time + duration.value(29, 'd')
+            && d.suspendedUntil < request.time + duration.value(31, 'd'))
+          : (d.flaggerIds.size() == prevFlaggers.size() + 1
+            && d.flaggerIds.hasAll(prevFlaggers)
+            && flagger in d.flaggerIds
+            && d.strikes == prevStrikes
+            && d.suspendedUntil == prevSuspension));
+    }
+
+    match /userModeration/{userId} {
+      allow read: if signedIn();
+      allow create, update: if validModerationWrite(userId);
       allow delete: if false;
     }
   }

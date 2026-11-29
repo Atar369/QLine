@@ -1,6 +1,7 @@
 package hk.hkucs.qline
 
 import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentId
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
@@ -9,6 +10,7 @@ import java.util.Locale
 internal const val MAX_QUEUE_REPORT_TICKET_NUMBER = 10_000L
 
 data class QueueReport(
+    @DocumentId val id: String = "",
     val restaurantId: String = "",
     val userId: String = "",
     val queueLine: String = "",
