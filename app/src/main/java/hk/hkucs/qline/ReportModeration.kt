@@ -75,7 +75,6 @@ fun flagReport(report: QueueReport, flaggerId: String, callback: (String) -> Uni
     val flagRef = firestore.collection("reportFlags").document("${report.id}_$flaggerId")
     val moderationRef = firestore.collection("userModeration").document(report.userId)
     firestore.runTransaction { transaction ->
-        if (transaction.get(flagRef).exists()) throw ReportFlagException("You already flagged this report.")
         val moderation = transaction.get(moderationRef).toObject(UserModeration::class.java) ?: UserModeration()
         if (moderation.isSuspended()) throw ReportFlagException("This reporter is already suspended.")
         if (flaggerId in moderation.flaggerIds) {

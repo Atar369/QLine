@@ -365,7 +365,7 @@ service cloud.firestore {
     }
 
     match /reportFlags/{flagId} {
-      allow read: if signedIn() && resource.data.flaggerId == request.auth.uid;
+      allow read: if signedIn() && (resource == null || resource.data.flaggerId == request.auth.uid);
       allow create: if validReportFlag(flagId);
       allow update, delete: if false;
     }
