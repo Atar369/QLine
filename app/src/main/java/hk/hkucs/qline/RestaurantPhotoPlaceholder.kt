@@ -21,13 +21,44 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.SubcomposeAsyncImage
 
 @Composable
 fun RestaurantPhotoPlaceholder(
     modifier: Modifier = Modifier,
     emoji: String = "🍜",
-    label: String = "Your photo here"
+    label: String = "Your photo here",
+    imageModel: Any? = null,
+    credit: String? = null
 ) {
+    if (imageModel != null) {
+        Box(modifier.clip(RoundedCornerShape(22.dp))) {
+            SubcomposeAsyncImage(
+                model = imageModel,
+                contentDescription = label,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                loading = { RestaurantPhotoPlaceholder(Modifier.fillMaxSize(), emoji, label) },
+                error = { RestaurantPhotoPlaceholder(Modifier.fillMaxSize(), emoji, label) }
+            )
+            if (credit != null) {
+                Surface(
+                    Modifier.align(Alignment.BottomStart).padding(10.dp),
+                    color = Color.White.copy(alpha = 0.9f),
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(
+                        credit,
+                        Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        color = Color(0xFF292C27),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+        return
+    }
     Box(
         modifier
             .clip(RoundedCornerShape(22.dp))
