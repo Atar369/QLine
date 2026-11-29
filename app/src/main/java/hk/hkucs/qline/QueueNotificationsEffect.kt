@@ -29,7 +29,8 @@ fun QueueNotificationsEffect(uid: String) {
             .whereEqualTo("userId", uid)
             .addSnapshotListener { snapshot, _ ->
                 hasActiveTicket = snapshot?.documents.orEmpty().any {
-                    it.getString("status") in setOf(Ticket.WAITING, Ticket.CALLED)
+                    val ticket = it.toObject(Ticket::class.java)
+                    ticket != null && ticket.status in setOf(Ticket.WAITING, Ticket.CALLED) && !ticket.isMissed()
                 }
             }
         onDispose { registration.remove() }

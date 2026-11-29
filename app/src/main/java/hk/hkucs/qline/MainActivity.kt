@@ -714,7 +714,30 @@ private fun CustomerPanel(restaurant: Restaurant) {
             }
         }
 
-        if (ticket != null) {
+        if (ticket != null && ticket.isMissed(clockMillis)) {
+            Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("You missed your turn", color = Ink, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Ticket ${numberLabel(ticket.number)} was called more than ${Ticket.CALLED_GRACE_MINUTES} minutes ago. " +
+                            "Rejoin the queue to get a new number.",
+                        color = Muted
+                    )
+                    Button(
+                        onClick = {
+                            busy = true; status = null
+                            takeTicket(restaurant, uid, ticket.queueLine, ticket.partySize) { _, message ->
+                                busy = false
+                                status = message ?: "You rejoined the queue."
+                            }
+                        },
+                        enabled = !busy && canJoin,
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        shape = RoundedCornerShape(16.dp)
+                    ) { Text(if (busy) "Please wait" else "Rejoin queue", fontWeight = FontWeight.SemiBold) }
+                }
+            }
+        } else if (ticket != null) {
             val isCalled = ticket.status == Ticket.CALLED || ticket.number == current
             var startAhead by remember(ticket.number, restaurant.id) { mutableStateOf(ahead) }
             if (ahead > startAhead) startAhead = ahead
@@ -888,7 +911,7 @@ private fun StaffPanel(restaurant: Restaurant) {
     }
     val current = queue?.currentTicketNumber ?: 0L
     val lineTickets = tickets.filter { it.queueLine == selectedLine }
-    val serving = lineTickets.firstOrNull { it.status == Ticket.CALLED }
+    val serving = lineTickets.filter { it.status == Ticket.CALLED }.maxByOrNull { it.number }
     val next = lineTickets.filter { it.status == Ticket.WAITING && it.number > current }.minByOrNull { it.number }
     val waitingCount = lineTickets.count { it.status == Ticket.WAITING }
     val isOpen = queue?.isOpen ?: true
@@ -1164,7 +1187,7 @@ private fun takeFreshTicket(
         val queueSnapshot = transaction.get(queueRef)
         val ticketSnapshot = transaction.get(ticketRef)
         val existing = ticketSnapshot.toObject(Ticket::class.java)
-        if (existing != null && existing.status in ACTIVE_STATUSES && !existing.isStale()) {
+        if (existing != null && existing.status in ACTIVE_STATUSES && !existing.isStale() && !existing.isMissed()) {
             return@runTransaction TakeTicketResult(existing.number, true)
         }
         val queue = queueSnapshot.toObject(Queue::class.java) ?: Queue.seed(restaurant.name)
@@ -1225,20 +1248,15 @@ private fun callNext(restaurant: Restaurant, line: String, callback: (Boolean, S
     ticketQuery.get().addOnSuccessListener { snapshot ->
         val tickets = snapshot.documents.mapNotNull { it.toObject(Ticket::class.java) }
             .filter { it.queueLine == line }
-        val called = tickets.firstOrNull { it.status == Ticket.CALLED }
         val next = tickets.filter { it.status == Ticket.WAITING }.minByOrNull { it.number }
-        val calledRef = called?.let { db.collection("tickets").document("${it.queueId}_${it.userId}") }
         val nextRef = next?.let { db.collection("tickets").document("${it.queueId}_${it.userId}") }
         db.runTransaction { transaction ->
             val queueSnapshot = transaction.get(queueRef)
             val nextSnapshot = nextRef?.let(transaction::get)
-            val calledSnapshot = calledRef?.let(transaction::get)
             val queue = queueSnapshot.toObject(Queue::class.java) ?: Queue.seed(restaurant.name)
             val nextStillWaiting = nextSnapshot?.toObject(Ticket::class.java)?.let {
                 it.status == Ticket.WAITING && it.number > queue.currentTicketNumber
             } ?: false
-            val calledStillActive = calledSnapshot?.toObject(Ticket::class.java)?.status == Ticket.CALLED
-            if (calledStillActive) transaction.update(calledRef, "status", Ticket.DONE)
             val nowMillis = System.currentTimeMillis()
             val tunedMinutes = tunedMinutesPerPerson(queue.minutesPerPerson, queue.lastCalledAt?.toDate()?.time, nowMillis)
             if (nextStillWaiting) {
