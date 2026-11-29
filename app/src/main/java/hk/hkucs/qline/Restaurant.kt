@@ -9,9 +9,17 @@ data class Restaurant(
     val longitude: Double,
     val isPartner: Boolean,
     val requiresOnSiteReport: Boolean = true,
+    val openingPeriods: List<RestaurantOpeningPeriod> = emptyList(),
     val rating: Double? = null,
     val ratingCount: Int? = null,
     val priceLevel: Int? = null
+)
+
+data class RestaurantOpeningPeriod(
+    val openDayOfWeek: Int,
+    val openMinuteOfDay: Int,
+    val closeDayOfWeek: Int,
+    val closeMinuteOfDay: Int
 )
 
 data class PartnerRestaurant(
