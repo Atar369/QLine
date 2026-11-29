@@ -226,6 +226,7 @@ fun NearbyRestaurantsMap(
                         Place.Field.RATING,
                         Place.Field.USER_RATING_COUNT,
                         Place.Field.PRICE_LEVEL,
+                        Place.Field.PHOTO_METADATAS,
                         Place.Field.CURRENT_OPENING_HOURS
                     )
                 )
@@ -253,6 +254,12 @@ fun NearbyRestaurantsMap(
                                     latitude = partner?.latitude?.takeIf { it != 0.0 } ?: location.latitude,
                                     longitude = partner?.longitude?.takeIf { it != 0.0 } ?: location.longitude,
                                     isPartner = partner != null,
+                                    queueLines = partner?.queueLines?.let(Queue::supportedLines)
+                                        ?: if (id == DemoData.PARTNER_DEMO_RESTAURANT_ID) {
+                                            Queue.SUPPORTED_LINES
+                                        } else {
+                                            listOf(Queue.DEFAULT_LINE)
+                                        },
                                     openingPeriods = place.currentOpeningHours?.periods.orEmpty()
                                         .mapNotNull { period ->
                                             val open = period.open ?: return@mapNotNull null
@@ -266,7 +273,8 @@ fun NearbyRestaurantsMap(
                                         },
                                     rating = place.rating,
                                     ratingCount = place.userRatingCount,
-                                    priceLevel = place.priceLevel
+                                    priceLevel = place.priceLevel,
+                                    photoMetadata = place.photoMetadatas?.firstOrNull()
                                 )
                             }
                             val placeIds = placeResults.mapTo(mutableSetOf()) { it.id }
@@ -282,6 +290,7 @@ fun NearbyRestaurantsMap(
                                 }
                             }
                             val results = (placeResults + partnerResults + DemoData.restaurants)
+                                .distinctBy { it.id }
                                 .sortedWith(compareByDescending<Restaurant> { it.isPartner }.thenBy { it.name })
                             restaurants.clear()
                             restaurants.addAll(results)
