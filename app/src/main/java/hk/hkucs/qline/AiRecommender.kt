@@ -79,7 +79,6 @@ internal fun localRecommendations(
             score -= wait / (if (request.preferShortWait) 10.0 else 30.0)
             reasons += if (wait == 0) "no wait right now" else "about $wait min wait"
         }
-        if (restaurant.isPartner) score += 0.5
         Recommendation(restaurant, reasons.joinToString(" · ").replaceFirstChar { it.uppercase() }) to score
     }
     return scored.sortedByDescending { it.second }.take(limit).map { it.first }
