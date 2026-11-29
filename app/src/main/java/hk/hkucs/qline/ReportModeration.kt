@@ -27,6 +27,9 @@ private val firestore get() = FirebaseFirestore.getInstance()
 
 class ReportFlagException(message: String) : Exception(message)
 
+/** A reporter's overall accuracy plus how many confirmed reports count toward this month's reward. */
+data class ReporterRecord(val accuracy: ReporterAccuracy, val rewardableThisMonth: Int)
+
 /** Live view of a reporter's verified-accuracy record. */
 @Composable
 fun rememberReporterAccuracy(reporterId: String?): ReporterAccuracy? {
@@ -44,6 +47,25 @@ fun rememberReporterAccuracy(reporterId: String?): ReporterAccuracy? {
         onDispose { registration.remove() }
     }
     return accuracy
+}
+
+/** Live accuracy plus the capped, this-month count used for reward tiers. */
+@Composable
+fun rememberReporterRecord(reporterId: String?): ReporterRecord? {
+    var record by remember(reporterId) { mutableStateOf<ReporterRecord?>(null) }
+    DisposableEffect(reporterId) {
+        if (reporterId.isNullOrBlank()) return@DisposableEffect onDispose { }
+        val registration = firestore.collection("reportVerdicts")
+            .whereEqualTo("reporterId", reporterId)
+            .limit(100)
+            .addSnapshotListener { snapshot, _ ->
+                record = snapshot?.documents
+                    ?.mapNotNull { it.toObject(ReportVerdict::class.java) }
+                    ?.let { ReporterRecord(reporterAccuracy(it), rewardableVerdicts(it).size) }
+            }
+        onDispose { registration.remove() }
+    }
+    return record
 }
 
 @Composable
@@ -117,9 +139,10 @@ fun flagReport(report: QueueReport, flaggerId: String, callback: (String) -> Uni
 
 @Composable
 fun ReporterScoreCard(uid: String) {
-    val accuracy = rememberReporterAccuracy(uid) ?: ReporterAccuracy(0, 0)
-    val unlocked = ReportRewards.unlocked(accuracy)
-    val next = ReportRewards.nextTier(accuracy)
+    val record = rememberReporterRecord(uid) ?: ReporterRecord(ReporterAccuracy(0, 0), 0)
+    val accuracy = record.accuracy
+    val unlocked = ReportRewards.unlocked(accuracy, record.rewardableThisMonth)
+    val next = ReportRewards.nextTier(record.rewardableThisMonth)
     val moderation = rememberModeration(uid)
     val flagCount = moderation?.flaggerIds?.size ?: 0
     Card(
@@ -151,16 +174,23 @@ fun ReporterScoreCard(uid: String) {
                     style = MaterialTheme.typography.bodySmall
                 )
             }
-            if (accuracy.consistent > 0) {
-                Text("${accuracy.consistent} reports confirmed by other customers", style = MaterialTheme.typography.bodySmall)
+            if (record.rewardableThisMonth > 0) {
+                Text(
+                    "${record.rewardableThisMonth} confirmed reports counted this month",
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
-            unlocked.forEach {
-                Text("🎟 ${it.title}: ${ReportRewards.couponCode(uid, it)}", style = MaterialTheme.typography.bodySmall)
+            unlocked?.let {
+                Text(
+                    "🎟 ${it.title}: ${ReportRewards.couponCode(uid, it)}",
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
             next?.let {
                 Text(
-                    "Next reward: ${it.title} at ${it.requiredVerified} confirmed reports " +
-                        "(needs ${ReportRewards.MIN_ACCURACY_PERCENT}%+ accuracy).",
+                    "Next reward: ${it.title} at ${it.requiredVerified} confirmed reports this month " +
+                        "(needs ${ReportRewards.MIN_ACCURACY_PERCENT}%+ accuracy). " +
+                        "Rewards reset monthly; max HK$20 per month.",
                     style = MaterialTheme.typography.bodySmall
                 )
             }
