@@ -83,7 +83,7 @@ internal fun localRecommendations(
 
 object AiRecommender {
     // Tried in order; the first that answers wins (models get retired or hit demand spikes).
-    private val MODELS = listOf("gemini-flash-latest", "gemini-3.8-flash")
+    private val MODELS = listOf("gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.1-flash-lite")
 
     suspend fun recommend(
         apiKey: String,
@@ -144,7 +144,7 @@ object AiRecommender {
         try {
             connection.requestMethod = "POST"
             connection.connectTimeout = 8_000
-            connection.readTimeout = 20_000
+            connection.readTimeout = 12_000
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
             connection.setRequestProperty("x-goog-api-key", apiKey)
