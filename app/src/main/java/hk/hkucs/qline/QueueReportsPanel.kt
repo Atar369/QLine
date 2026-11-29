@@ -283,7 +283,7 @@ fun QueueReportsPanel(restaurant: Restaurant) {
                 CancellationTokenSource().token
             ).addOnSuccessListener { location ->
                 val distance = FloatArray(1)
-                val near = location != null &&
+                val near = !restaurant.requiresOnSiteReport || (location != null &&
                     System.currentTimeMillis() - location.time in 0L..MAX_LOCATION_AGE_MILLIS &&
                     location.hasAccuracy() &&
                     location.accuracy <= MAX_QUEUE_REPORT_LOCATION_ACCURACY_METERS &&
@@ -293,7 +293,7 @@ fun QueueReportsPanel(restaurant: Restaurant) {
                             restaurant.latitude, restaurant.longitude, distance
                         )
                         isWithinQueueReportRadius(distance[0].toDouble(), location.accuracy)
-                    }
+                    })
                 if (!near) {
                     flagBusy = false
                     message = "You must be within 250 m of the restaurant to flag a report."
