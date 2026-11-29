@@ -23,7 +23,18 @@ data class Ticket(
         "joinedAt" to (joinedAt ?: FieldValue.serverTimestamp())
     )
 
+    // Tickets reset daily: anything issued before the current business day began (6 AM Hong Kong time) is stale.
+    fun isStale(nowMillis: Long = System.currentTimeMillis()): Boolean {
+        val joined = joinedAt?.toDate()?.time ?: return false
+        val zone = QueueSchedule.HONG_KONG
+        val now = java.time.Instant.ofEpochMilli(nowMillis).atZone(zone)
+        var dayStart = now.toLocalDate().atTime(BUSINESS_DAY_START_HOUR, 0).atZone(zone)
+        if (now.isBefore(dayStart)) dayStart = dayStart.minusDays(1)
+        return joined < dayStart.toInstant().toEpochMilli()
+    }
+
     companion object {
+        const val BUSINESS_DAY_START_HOUR = 6
         const val WAITING = "WAITING"
         const val CALLED = "CALLED"
         const val DONE = "DONE"
