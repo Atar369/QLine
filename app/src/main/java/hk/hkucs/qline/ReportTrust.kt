@@ -32,7 +32,7 @@ fun reporterAccuracy(verdicts: List<ReportVerdict>) =
     ReporterAccuracy(verdicts.count { it.consistent }, verdicts.size)
 
 /**
- * A report is consistent when a later report on the same line, from another customer within four
+ * A report is consistent when a later report on the same line, from another customer within two
  * hours, shows the queue at the same number or further along. Restart reports cannot be judged.
  */
 internal fun isEligibleForVerdict(
