@@ -544,9 +544,8 @@ fun NearbyRestaurantsMap(
                     GooglePlacePhoto(
                         metadata = restaurant.photoMetadata,
                         placeId = restaurant.photoPlaceId,
+                        cuisine = restaurant.cuisine,
                         modifier = Modifier.size(width = 88.dp, height = 100.dp),
-                        emoji = restaurant.cuisine.photoEmoji(),
-                        label = "No photo available"
                     )
                     Spacer(Modifier.width(13.dp))
                     Column(
@@ -641,15 +640,6 @@ private fun MapCenterIndicator() {
         drawCircle(Color(0xFFD85F43), radius = radius, center = center)
         drawCircle(Color.White, radius = 2.dp.toPx(), center = center)
     }
-}
-
-private fun String.photoEmoji(): String = when {
-    contains("sushi", ignoreCase = true) || contains("japanese", ignoreCase = true) -> "🍣"
-    contains("noodle", ignoreCase = true) || contains("ramen", ignoreCase = true) -> "🍜"
-    contains("pizza", ignoreCase = true) || contains("italian", ignoreCase = true) -> "🍕"
-    contains("cafe", ignoreCase = true) || contains("coffee", ignoreCase = true) -> "☕"
-    contains("dim sum", ignoreCase = true) || contains("chinese", ignoreCase = true) -> "🥟"
-    else -> "🍽️"
 }
 
 private fun priceLabel(priceLevel: Int): String = when (priceLevel) {

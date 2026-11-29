@@ -42,6 +42,16 @@ class RestaurantDiscoveryTest {
         assertEquals(listOf("Cafe Corner", "Ramen House", "Sushi Place"), result.map { it.name })
     }
 
+    @Test
+    fun choosesRepresentativePhotoForCuisine() {
+        assertEquals(R.drawable.food_noodles, cuisinePhotoResource("Ramen noodles"))
+        assertEquals(R.drawable.food_sushi, cuisinePhotoResource("Japanese restaurant"))
+        assertEquals(R.drawable.food_dimsum, cuisinePhotoResource("Cantonese restaurant"))
+        assertEquals(R.drawable.food_pizza, cuisinePhotoResource("Italian pizza"))
+        assertEquals(R.drawable.food_cafe, cuisinePhotoResource("Coffee shop"))
+        assertEquals(R.drawable.food_general, cuisinePhotoResource("Hotel"))
+    }
+
     private fun restaurant(
         name: String,
         cuisine: String,

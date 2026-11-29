@@ -441,8 +441,8 @@ private fun RestaurantDetails(restaurant: Restaurant, content: @Composable () ->
         GooglePlacePhoto(
             metadata = restaurant.photoMetadata,
             placeId = restaurant.photoPlaceId,
+            cuisine = restaurant.cuisine,
             modifier = Modifier.fillMaxWidth().height(190.dp),
-            label = if (restaurant.id.startsWith("demo-")) "Demo restaurant" else "Restaurant photo"
         )
         Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(24.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
