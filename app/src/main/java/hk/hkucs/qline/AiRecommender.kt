@@ -82,7 +82,8 @@ internal fun localRecommendations(
 }
 
 object AiRecommender {
-    private const val MODEL = "gemini-2.5-flash"
+    // Tried in order; the first that answers wins (models get retired or hit demand spikes).
+    private val MODELS = listOf("gemini-flash-latest", "gemini-3.8-flash")
 
     suspend fun recommend(
         apiKey: String,
@@ -121,12 +122,29 @@ object AiRecommender {
                 )
             )
             .put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
-        val connection = URL("https://generativelanguage.googleapis.com/v1beta/models/$MODEL:generateContent")
+        var failure: Exception? = null
+        for (model in MODELS) {
+            try {
+                return callModel(apiKey, model, body, candidates)
+            } catch (e: Exception) {
+                failure = e
+            }
+        }
+        throw failure ?: IllegalStateException("No Gemini model available")
+    }
+
+    private fun callModel(
+        apiKey: String,
+        model: String,
+        body: JSONObject,
+        candidates: List<RecommendationCandidate>
+    ): List<Recommendation> {
+        val connection = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
             .openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "POST"
             connection.connectTimeout = 8_000
-            connection.readTimeout = 15_000
+            connection.readTimeout = 20_000
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
             connection.setRequestProperty("x-goog-api-key", apiKey)
