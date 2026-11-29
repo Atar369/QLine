@@ -120,6 +120,8 @@ fun ReporterScoreCard(uid: String) {
     val accuracy = rememberReporterAccuracy(uid) ?: ReporterAccuracy(0, 0)
     val unlocked = ReportRewards.unlocked(accuracy)
     val next = ReportRewards.nextTier(accuracy)
+    val moderation = rememberModeration(uid)
+    val flagCount = moderation?.flaggerIds?.size ?: 0
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
         shape = RoundedCornerShape(18.dp)
@@ -127,6 +129,21 @@ fun ReporterScoreCard(uid: String) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Your reporter score", style = MaterialTheme.typography.titleSmall)
             Text(accuracy.label())
+            suspensionMessage(moderation)?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            if (flagCount > 0 && moderation?.isSuspended() != true) {
+                Text(
+                    "Warning: $flagCount of $FLAGS_BEFORE_SUSPENSION customers have flagged your reports as fake. " +
+                        "At $FLAGS_BEFORE_SUSPENSION you can't report for $SUSPENSION_DAYS days. Flags don't expire; " +
+                        "only report real queue numbers.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            if ((moderation?.strikes ?: 0L) > 0L) {
+                Text("Past suspensions: ${moderation?.strikes}", style = MaterialTheme.typography.bodySmall)
+            }
             if (!accuracy.isEstablished) {
                 Text(
                     "New reporters need $MIN_JUDGED_FOR_ACCURACY reports checked by other customers " +
