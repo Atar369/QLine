@@ -46,7 +46,7 @@ data class Queue(
 }
 
 /** The demo restaurant assigns queue lines by party size and has fixed opening hours. */
-val Restaurant.isPartySizeLineDemo: Boolean get() = id == DemoData.PARTNER_DEMO_RESTAURANT_ID
+val Restaurant.isPartySizeLineDemo: Boolean get() = id == DemoData.PARTNER_DEMO_RESTAURANT_ID || id == DemoData.LATE_DEMO_RESTAURANT_ID
 
 object PartySizeLines {
     const val DEMO_MAX_PARTY_SIZE = 7L

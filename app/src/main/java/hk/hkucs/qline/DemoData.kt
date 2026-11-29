@@ -8,6 +8,9 @@ object DemoData {
     const val PARTNER_DEMO_RESTAURANT_ID = "demo-harbour-noodle"
     const val PARTNER_DEMO_OPENING_TIME = "07:00"
     const val PARTNER_DEMO_CLOSING_TIME = "23:00"
+    const val LATE_DEMO_RESTAURANT_ID = "demo-night-owl-closed"
+    const val LATE_DEMO_OPENING_TIME = "20:00"
+    const val LATE_DEMO_CLOSING_TIME = "23:00"
     const val RESTAURANT_DEMO_EMAIL = "demo-restaurant@qline.app"
     const val RESTAURANT_DEMO_PASSWORD = "qline-demo-2026"
 
@@ -66,6 +69,17 @@ object DemoData {
             isPartner = true,
             queueLines = Queue.SUPPORTED_LINES,
             closingTime = PARTNER_DEMO_CLOSING_TIME
+        ),
+        Restaurant(
+            id = LATE_DEMO_RESTAURANT_ID,
+            name = "Night Owl Demo (Closed Now - Opens 8PM)",
+            cuisine = "Late-night dining",
+            address = "Demo restaurant · queue only open 8:00 PM to 11:00 PM",
+            latitude = 22.3050,
+            longitude = 114.1700,
+            isPartner = true,
+            queueLines = Queue.SUPPORTED_LINES,
+            closingTime = LATE_DEMO_CLOSING_TIME
         ),
         Restaurant(
             id = REPORT_DEMO_RESTAURANT_ID,

@@ -24,4 +24,14 @@ class DemoQueueRulesTest {
         assertEquals(QueueAvailabilityStatus.OPEN, statusAt(22, 59))
         assertEquals(QueueAvailabilityStatus.CLOSED, statusAt(23))
     }
+
+    @Test
+    fun lateDemoIsClosedInTheMorning() {
+        val late = DemoData.restaurants.first { it.id == DemoData.LATE_DEMO_RESTAURANT_ID }
+        fun at(h: Int) = QueueSchedule.availability(
+            late, LocalDateTime.of(2026, 11, 30, h, 0).atZone(QueueSchedule.HONG_KONG).toInstant().toEpochMilli()
+        ).status
+        assertEquals(QueueAvailabilityStatus.CLOSED, at(9))
+        assertEquals(QueueAvailabilityStatus.OPEN, at(21))
+    }
 }

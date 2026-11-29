@@ -46,15 +46,20 @@ object QueueSchedule {
         zoneId: ZoneId = HONG_KONG
     ): QueueAvailability {
         val now = Instant.ofEpochMilli(nowMillis).atZone(zoneId).toLocalDateTime()
-        if (restaurant.isPartySizeLineDemo) return demoAvailability(now)
+        if (restaurant.id == DemoData.LATE_DEMO_RESTAURANT_ID) {
+            return demoAvailability(now, DemoData.LATE_DEMO_OPENING_TIME, DemoData.LATE_DEMO_CLOSING_TIME)
+        }
+        if (restaurant.isPartySizeLineDemo) {
+            return demoAvailability(now, DemoData.PARTNER_DEMO_OPENING_TIME, DemoData.PARTNER_DEMO_CLOSING_TIME)
+        }
         val closeAt = closeDateTime(restaurant, now) ?: return QueueAvailability(QueueAvailabilityStatus.UNRESTRICTED)
         return evaluate(now, closeAt, restaurant.queueStopMinutesBeforeClose)
     }
 
     // The demo restaurant has fixed hours and its queue runs for exactly those hours.
-    private fun demoAvailability(now: LocalDateTime): QueueAvailability {
-        val opens = LocalTime.parse(DemoData.PARTNER_DEMO_OPENING_TIME)
-        val closes = LocalTime.parse(DemoData.PARTNER_DEMO_CLOSING_TIME)
+    private fun demoAvailability(now: LocalDateTime, openRaw: String, closeRaw: String): QueueAvailability {
+        val opens = LocalTime.parse(openRaw)
+        val closes = LocalTime.parse(closeRaw)
         val time = now.toLocalTime()
         val status = if (time >= opens && time < closes) QueueAvailabilityStatus.OPEN else QueueAvailabilityStatus.CLOSED
         return QueueAvailability(status, stopsAt = closes, closesAt = closes, opensAt = opens)

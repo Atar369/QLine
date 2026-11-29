@@ -258,7 +258,7 @@ fun NearbyRestaurantsMap(
                                     longitude = partner?.longitude?.takeIf { it != 0.0 } ?: location.longitude,
                                     isPartner = partner != null,
                                     queueLines = partner?.queueLines?.let(Queue::supportedLines)
-                                        ?: if (id == DemoData.PARTNER_DEMO_RESTAURANT_ID) {
+                                        ?: if (id == DemoData.PARTNER_DEMO_RESTAURANT_ID || id == DemoData.LATE_DEMO_RESTAURANT_ID) {
                                             Queue.SUPPORTED_LINES
                                         } else {
                                             listOf(Queue.DEFAULT_LINE)
