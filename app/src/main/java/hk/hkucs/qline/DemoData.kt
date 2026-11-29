@@ -6,6 +6,7 @@ import java.util.Date
 object DemoData {
     const val REPORT_DEMO_RESTAURANT_ID = "demo-report-kitchen"
     const val PARTNER_DEMO_RESTAURANT_ID = "demo-harbour-noodle"
+    const val PARTNER_DEMO_OPENING_TIME = "07:00"
     const val PARTNER_DEMO_CLOSING_TIME = "23:00"
     const val RESTAURANT_DEMO_EMAIL = "demo-restaurant@qline.app"
     const val RESTAURANT_DEMO_PASSWORD = "qline-demo-2026"

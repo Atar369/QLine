@@ -12,7 +12,8 @@ enum class QueueAvailabilityStatus { UNRESTRICTED, OPEN, STOPPED, CLOSED }
 data class QueueAvailability(
     val status: QueueAvailabilityStatus,
     val stopsAt: LocalTime? = null,
-    val closesAt: LocalTime? = null
+    val closesAt: LocalTime? = null,
+    val opensAt: LocalTime? = null
 ) {
     val acceptsWalkIns: Boolean
         get() = status == QueueAvailabilityStatus.UNRESTRICTED || status == QueueAvailabilityStatus.OPEN
@@ -22,10 +23,14 @@ data class QueueAvailability(
         val close = closesAt?.let(::formatClock)
         return when (status) {
             QueueAvailabilityStatus.UNRESTRICTED -> null
-            QueueAvailabilityStatus.OPEN -> "Walk-in queue stops at $stop; the restaurant closes at $close."
+            QueueAvailabilityStatus.OPEN ->
+                if (stopsAt == closesAt) "Open ${opensAt?.let { formatClock(it) + " to " } ?: "until "}$close; the queue closes with the restaurant."
+                else "Walk-in queue stops at $stop; the restaurant closes at $close."
             QueueAvailabilityStatus.STOPPED ->
                 "The walk-in queue stopped at $stop so everyone in line can be seated before closing at $close."
-            QueueAvailabilityStatus.CLOSED -> "This restaurant is closed right now."
+            QueueAvailabilityStatus.CLOSED ->
+                "This restaurant is closed right now." +
+                    (opensAt?.let { " Hours: ${formatClock(it)} to $close; the queue is unavailable outside them." } ?: "")
         }
     }
 }
@@ -41,8 +46,18 @@ object QueueSchedule {
         zoneId: ZoneId = HONG_KONG
     ): QueueAvailability {
         val now = Instant.ofEpochMilli(nowMillis).atZone(zoneId).toLocalDateTime()
+        if (restaurant.isPartySizeLineDemo) return demoAvailability(now)
         val closeAt = closeDateTime(restaurant, now) ?: return QueueAvailability(QueueAvailabilityStatus.UNRESTRICTED)
         return evaluate(now, closeAt, restaurant.queueStopMinutesBeforeClose)
+    }
+
+    // The demo restaurant has fixed hours and its queue runs for exactly those hours.
+    private fun demoAvailability(now: LocalDateTime): QueueAvailability {
+        val opens = LocalTime.parse(DemoData.PARTNER_DEMO_OPENING_TIME)
+        val closes = LocalTime.parse(DemoData.PARTNER_DEMO_CLOSING_TIME)
+        val time = now.toLocalTime()
+        val status = if (time >= opens && time < closes) QueueAvailabilityStatus.OPEN else QueueAvailabilityStatus.CLOSED
+        return QueueAvailability(status, stopsAt = closes, closesAt = closes, opensAt = opens)
     }
 
     private fun evaluate(now: LocalDateTime, closeAt: LocalDateTime, stopMinutes: Int): QueueAvailability {

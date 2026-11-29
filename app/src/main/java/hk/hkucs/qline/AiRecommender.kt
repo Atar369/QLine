@@ -31,7 +31,11 @@ data class RecommendationCandidate(
 
 data class Recommendation(val restaurant: Restaurant, val reason: String)
 
-data class RecommendationResult(val items: List<Recommendation>, val usedAi: Boolean)
+data class RecommendationResult(
+    val items: List<Recommendation>,
+    val usedAi: Boolean,
+    val aiProblem: String? = null
+)
 
 internal fun haversineMeters(first: LatLng, second: LatLng): Double {
     val radius = 6_371_000.0
@@ -92,15 +96,23 @@ object AiRecommender {
     ): RecommendationResult {
         val eligible = eligibleCandidates(candidates, request)
         if (apiKey.isBlank() || eligible.isEmpty()) {
-            return RecommendationResult(localRecommendations(candidates, request), usedAi = false)
+            return RecommendationResult(
+                localRecommendations(candidates, request),
+                usedAi = false,
+                aiProblem = if (apiKey.isBlank()) "No GEMINI_API_KEY in this build. Add it to local.properties and rebuild."
+                else "No restaurants within your limits."
+            )
         }
         return try {
             val shortlist = eligible.sortedBy { it.distanceMeters }.take(MAX_CANDIDATES)
             val items = withContext(Dispatchers.IO) { callGemini(apiKey, shortlist, request) }
-            if (items.isEmpty()) RecommendationResult(localRecommendations(candidates, request), false)
-            else RecommendationResult(items, usedAi = true)
-        } catch (_: Exception) {
-            RecommendationResult(localRecommendations(candidates, request), usedAi = false)
+            if (items.isEmpty()) {
+                RecommendationResult(localRecommendations(candidates, request), false, "Gemini returned no usable picks.")
+            } else {
+                RecommendationResult(items, usedAi = true)
+            }
+        } catch (e: Exception) {
+            RecommendationResult(localRecommendations(candidates, request), false, e.message ?: e.javaClass.simpleName)
         }
     }
 
@@ -127,7 +139,7 @@ object AiRecommender {
             try {
                 return callModel(apiKey, model, body, candidates)
             } catch (e: Exception) {
-                failure = e
+                failure = IllegalStateException("$model: ${e.message ?: e.javaClass.simpleName}")
             }
         }
         throw failure ?: IllegalStateException("No Gemini model available")

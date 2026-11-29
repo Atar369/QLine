@@ -44,3 +44,22 @@ data class Queue(
             SUPPORTED_LINES.filter { it in lines }.ifEmpty { listOf(DEFAULT_LINE) }
     }
 }
+
+/** The demo restaurant assigns queue lines by party size and has fixed opening hours. */
+val Restaurant.isPartySizeLineDemo: Boolean get() = id == DemoData.PARTNER_DEMO_RESTAURANT_ID
+
+object PartySizeLines {
+    const val DEMO_MAX_PARTY_SIZE = 7L
+
+    fun lineFor(partySize: Long): String = when {
+        partySize <= 2 -> "A"
+        partySize <= 5 -> "B"
+        else -> "C"
+    }
+
+    fun rangeLabel(line: String): String = when (line) {
+        "A" -> "1-2 guests"
+        "B" -> "3-5 guests"
+        else -> "6-7 guests"
+    }
+}
