@@ -345,7 +345,6 @@ service cloud.firestore {
     function validReportFlag(flagId) {
       let d = request.resource.data;
       let report = get(/databases/$(database)/documents/queueReports/$(d.reportId));
-      let rateLimitPath = /databases/$(database)/documents/queueReportRateLimits/$(request.auth.uid)/restaurants/$(report.data.restaurantId);
       let moderationPath = /databases/$(database)/documents/userModeration/$(report.data.userId);
       return signedIn()
         && d.keys().hasOnly(['reportId', 'reportUserId', 'flaggerId', 'restaurantId', 'createdAt'])
@@ -355,7 +354,6 @@ service cloud.firestore {
         && d.reportUserId != request.auth.uid
         && d.restaurantId == report.data.restaurantId
         && d.createdAt == request.time
-        && exists(rateLimitPath)
         && getAfter(moderationPath).data.lastFlagId == flagId;
     }
 
