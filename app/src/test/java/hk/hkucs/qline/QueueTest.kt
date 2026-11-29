@@ -20,7 +20,7 @@ class QueueTest {
     fun ticketsResetAtRestaurantClosingTime() {
         val zone = QueueSchedule.HONG_KONG
         fun millis(day: Int, hour: Int) = java.time.ZonedDateTime.of(2026, 11, day, hour, 0, 0, 0, zone).toInstant().toEpochMilli()
-        val restaurant = Restaurant(id = "r", closingTime = "22:00")
+        val restaurant = Restaurant(id = "r", name = "R", cuisine = "", address = "", latitude = 0.0, longitude = 0.0, isPartner = false, closingTime = "22:00")
         fun ticketAt(m: Long) = Ticket(joinedAt = com.google.firebase.Timestamp(java.util.Date(m)))
 
         assertEquals(true, ticketAt(millis(29, 21)).isStale(restaurant, millis(30, 9)))
