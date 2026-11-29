@@ -28,10 +28,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -70,18 +72,31 @@ fun QueueReportsPanel(restaurant: Restaurant) {
     var uploadBusy by remember(restaurant.id) { mutableStateOf(false) }
     var message by remember(restaurant.id) { mutableStateOf<String?>(null) }
     var confirmsQueueReset by remember(restaurant.id) { mutableStateOf(false) }
+    var reportClockMillis by remember(restaurant.id) {
+        mutableLongStateOf(System.currentTimeMillis())
+    }
     val reportHeaderRequester = remember(restaurant.id) { BringIntoViewRequester() }
     val locationClient = remember(context) {
         LocationServices.getFusedLocationProviderClient(context)
     }
     val reportUserId = FirebaseAuth.getInstance().currentUser?.uid
+    val visibleReports = reportsForCurrentBusinessSession(
+        reports,
+        restaurant.openingPeriods,
+        reportClockMillis
+    )
+    val visibleLiveReports = reportsForCurrentBusinessSession(
+        liveReports,
+        restaurant.openingPeriods,
+        reportClockMillis
+    )
     val enteredCurrentNumber = currentTicketNumber.toLongOrNull()
     val enteredTicketNumber = ticketNumber.toLongOrNull()
     val requiresQueueReset = if (
         reportUserId != null && enteredCurrentNumber != null && enteredTicketNumber != null
     ) {
         queueReportRequiresReset(
-            liveReports,
+            visibleLiveReports,
             reportUserId,
             queueLine,
             enteredCurrentNumber,
@@ -93,6 +108,14 @@ fun QueueReportsPanel(restaurant: Restaurant) {
 
     LaunchedEffect(restaurant.id) {
         reportHeaderRequester.bringIntoView()
+    }
+
+    LaunchedEffect(restaurant.id) {
+        reportClockMillis = System.currentTimeMillis()
+        while (true) {
+            delay(60_000)
+            reportClockMillis = System.currentTimeMillis()
+        }
     }
 
     fun shareReport(uid: String, isQueueReset: Boolean) {
@@ -399,10 +422,10 @@ fun QueueReportsPanel(restaurant: Restaurant) {
         )
         message?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         reportLoadError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (reports.isEmpty() && reportLoadError == null) {
+        if (visibleReports.isEmpty() && reportLoadError == null) {
             Text("No customer reports yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        val estimates = estimateQueueWaits(reports)
+        val estimates = estimateQueueWaits(visibleReports)
         if (estimates.isEmpty()) {
             Text("No recent queue reports to estimate from.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -446,9 +469,9 @@ fun QueueReportsPanel(restaurant: Restaurant) {
                 }
             }
         }
-        if (reports.isNotEmpty()) {
+        if (visibleReports.isNotEmpty()) {
             Text("Recent reports", style = MaterialTheme.typography.titleSmall)
-            reports.forEach { report ->
+            visibleReports.forEach { report ->
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

@@ -1,6 +1,8 @@
 package hk.hkucs.qline
 
 import com.google.firebase.Timestamp
+import java.time.ZoneId
+import java.time.LocalDateTime
 import java.util.Date
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -112,6 +114,62 @@ class QueueReportEstimateTest {
         )
 
         assertNull(estimate)
+    }
+
+    @Test
+    fun clearsReportsWhenBusinessIsClosedAndStartsFreshAtNextOpening() {
+        val zone = ZoneId.of("Asia/Hong_Kong")
+        val weekdayHours = (1..5).map {
+            RestaurantOpeningPeriod(
+                openDayOfWeek = it,
+                openMinuteOfDay = 9 * 60,
+                closeDayOfWeek = it,
+                closeMinuteOfDay = 18 * 60
+            )
+        }
+        val priorReport = report(
+            line = "A",
+            current = 10,
+            ticket = 20,
+            minutesAgo = 0
+        ).copy(
+            createdAt = Timestamp(
+                Date(LocalDateTime.of(2026, 11, 23, 17, 0).atZone(zone).toInstant().toEpochMilli())
+            )
+        )
+
+        val afterClose = LocalDateTime.of(2026, 11, 23, 18, 1).atZone(zone).toInstant().toEpochMilli()
+        val nextOpening = LocalDateTime.of(2026, 11, 24, 9, 1).atZone(zone).toInstant().toEpochMilli()
+
+        assertEquals(
+            emptyList<QueueReport>(),
+            reportsForCurrentBusinessSession(listOf(priorReport), weekdayHours, afterClose, zone)
+        )
+        assertEquals(
+            emptyList<QueueReport>(),
+            reportsForCurrentBusinessSession(listOf(priorReport), weekdayHours, nextOpening, zone)
+        )
+    }
+
+    @Test
+    fun keepsReportsDuringTheCurrentOpeningPeriod() {
+        val zone = ZoneId.of("Asia/Hong_Kong")
+        val openingPeriod = RestaurantOpeningPeriod(
+            openDayOfWeek = 1,
+            openMinuteOfDay = 9 * 60,
+            closeDayOfWeek = 1,
+            closeMinuteOfDay = 18 * 60
+        )
+        val reportTimestamp = LocalDateTime.of(2026, 11, 23, 10, 0)
+            .atZone(zone).toInstant().toEpochMilli()
+        val report = report(line = "A", current = 10, ticket = 20, minutesAgo = 0)
+            .copy(createdAt = Timestamp(Date(reportTimestamp)))
+        val now = LocalDateTime.of(2026, 11, 23, 17, 0).atZone(zone).toInstant().toEpochMilli()
+
+        assertEquals(
+            listOf(report),
+            reportsForCurrentBusinessSession(listOf(report), listOf(openingPeriod), now, zone)
+        )
     }
 
     private fun report(

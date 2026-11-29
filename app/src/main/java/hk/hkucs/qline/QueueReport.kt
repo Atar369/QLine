@@ -1,6 +1,9 @@
 package hk.hkucs.qline
 
 import com.google.firebase.Timestamp
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
 import java.util.Locale
 
 internal const val MAX_QUEUE_REPORT_TICKET_NUMBER = 10_000L
@@ -30,6 +33,59 @@ data class QueueWaitEstimate(
     val ticketsAhead: Long,
     val waitMinutes: Long?
 )
+
+internal fun reportsForCurrentBusinessSession(
+    reports: List<QueueReport>,
+    openingPeriods: List<RestaurantOpeningPeriod>,
+    nowMillis: Long = System.currentTimeMillis(),
+    zoneId: ZoneId = ZoneId.systemDefault()
+): List<QueueReport> {
+    if (openingPeriods.isEmpty()) return reports
+
+    val now = java.time.Instant.ofEpochMilli(nowMillis).atZone(zoneId).toLocalDateTime()
+    val today = now.toLocalDate()
+    val activeOpening = (0L..7L).asSequence()
+        .flatMap { daysAgo ->
+            val date = today.minusDays(daysAgo)
+            openingPeriods.asSequence()
+                .filter { it.openDayOfWeek == date.dayOfWeek.value }
+                .mapNotNull { period ->
+                    val closeDaysAfterOpen =
+                        (period.closeDayOfWeek - period.openDayOfWeek + 7) % 7
+                    val closeDate = date.plusDays(
+                        if (closeDaysAfterOpen == 0 &&
+                            period.closeMinuteOfDay <= period.openMinuteOfDay
+                        ) {
+                            1
+                        } else {
+                            closeDaysAfterOpen.toLong()
+                        }
+                    )
+                    val opensAt = LocalDateTime.of(
+                        date,
+                        LocalTime.of(
+                            period.openMinuteOfDay / 60,
+                            period.openMinuteOfDay % 60
+                        )
+                    )
+                    val closesAt = LocalDateTime.of(
+                        closeDate,
+                        LocalTime.of(
+                            period.closeMinuteOfDay / 60,
+                            period.closeMinuteOfDay % 60
+                        )
+                    )
+                    if (now >= opensAt && now < closesAt) opensAt else null
+                }
+        }
+        .maxOrNull()
+        ?: return emptyList()
+
+    return reports.filter { report ->
+        val timestamp = report.createdAt?.toDate()?.time ?: return@filter false
+        java.time.Instant.ofEpochMilli(timestamp).atZone(zoneId).toLocalDateTime() >= activeOpening
+    }
+}
 
 internal fun hasValidQueueReportNumbers(currentTicketNumber: Long, ticketNumber: Long): Boolean =
     currentTicketNumber in 0L..MAX_QUEUE_REPORT_TICKET_NUMBER &&

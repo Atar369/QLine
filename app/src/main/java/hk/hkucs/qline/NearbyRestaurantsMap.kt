@@ -225,7 +225,8 @@ fun NearbyRestaurantsMap(
                         Place.Field.PRIMARY_TYPE,
                         Place.Field.RATING,
                         Place.Field.USER_RATING_COUNT,
-                        Place.Field.PRICE_LEVEL
+                        Place.Field.PRICE_LEVEL,
+                        Place.Field.CURRENT_OPENING_HOURS
                     )
                 )
                     .setIncludedTypes(listOf("restaurant"))
@@ -252,6 +253,17 @@ fun NearbyRestaurantsMap(
                                     latitude = partner?.latitude?.takeIf { it != 0.0 } ?: location.latitude,
                                     longitude = partner?.longitude?.takeIf { it != 0.0 } ?: location.longitude,
                                     isPartner = partner != null,
+                                    openingPeriods = place.currentOpeningHours?.periods.orEmpty()
+                                        .mapNotNull { period ->
+                                            val open = period.open ?: return@mapNotNull null
+                                            val close = period.close ?: return@mapNotNull null
+                                            RestaurantOpeningPeriod(
+                                                openDayOfWeek = java.time.DayOfWeek.valueOf(open.day.name).value,
+                                                openMinuteOfDay = open.time.hours * 60 + open.time.minutes,
+                                                closeDayOfWeek = java.time.DayOfWeek.valueOf(close.day.name).value,
+                                                closeMinuteOfDay = close.time.hours * 60 + close.time.minutes
+                                            )
+                                        },
                                     rating = place.rating,
                                     ratingCount = place.userRatingCount,
                                     priceLevel = place.priceLevel
