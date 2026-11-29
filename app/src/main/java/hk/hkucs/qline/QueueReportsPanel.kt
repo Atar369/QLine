@@ -259,6 +259,77 @@ fun QueueReportsPanel(restaurant: Restaurant) {
         }
     }
 
+    var pendingFlag by remember(restaurant.id) { mutableStateOf<QueueReport?>(null) }
+    var flagBusy by remember(restaurant.id) { mutableStateOf(false) }
+
+    fun verifyNearAndFlag(report: QueueReport) {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid
+        if (uid == null) {
+            message = "Sign in before flagging a report."
+            return
+        }
+        val granted = listOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ).any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+        if (!granted) {
+            message = "Allow location access to flag a report."
+            return
+        }
+        flagBusy = true
+        try {
+            locationClient.getCurrentLocation(
+                Priority.PRIORITY_HIGH_ACCURACY,
+                CancellationTokenSource().token
+            ).addOnSuccessListener { location ->
+                val distance = FloatArray(1)
+                val near = location != null &&
+                    System.currentTimeMillis() - location.time in 0L..MAX_LOCATION_AGE_MILLIS &&
+                    location.hasAccuracy() &&
+                    location.accuracy <= MAX_QUEUE_REPORT_LOCATION_ACCURACY_METERS &&
+                    run {
+                        Location.distanceBetween(
+                            location.latitude, location.longitude,
+                            restaurant.latitude, restaurant.longitude, distance
+                        )
+                        isWithinQueueReportRadius(distance[0].toDouble(), location.accuracy)
+                    }
+                if (!near) {
+                    flagBusy = false
+                    message = "You must be within 250 m of the restaurant to flag a report."
+                } else {
+                    flagReport(report, uid) { result ->
+                        flagBusy = false
+                        message = result
+                    }
+                }
+            }.addOnFailureListener {
+                flagBusy = false
+                message = "Could not verify your location: ${it.localizedMessage ?: "try again."}"
+            }
+        } catch (_: SecurityException) {
+            flagBusy = false
+            message = "Location permission is needed to flag a report."
+        }
+    }
+
+    pendingFlag?.let { report ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingFlag = null },
+            title = { Text("Flag this report as fake?") },
+            text = {
+                Text(
+                    "Only flag reports you know are wrong. You must be near the restaurant. " +
+                        "Three flags suspend the reporter for 30 days, so false flags are not allowed."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { pendingFlag = null; verifyNearAndFlag(report) }) { Text("Flag fake") }
+            },
+            dismissButton = { TextButton(onClick = { pendingFlag = null }) { Text("Cancel") } }
+        )
+    }
+
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
@@ -516,9 +587,9 @@ fun QueueReportsPanel(restaurant: Restaurant) {
                         }
                     }
                     if (report.id.isNotBlank() && reportUserId != null && report.userId != reportUserId) {
-                        TextButton(onClick = {
-                            flagReport(report, reportUserId) { message = it }
-                        }) { Text("Flag fake") }
+                        TextButton(enabled = !flagBusy, onClick = { pendingFlag = report }) {
+                            Text("Flag fake")
+                        }
                     }
                 }
             }

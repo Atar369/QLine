@@ -37,13 +37,13 @@ fun StaffDashboard(restaurantId: String) {
         val since = Timestamp(java.util.Date(System.currentTimeMillis() - 8L * 24 * 60 * 60 * 1000))
         val registration = FirebaseFirestore.getInstance().collection("serviceLogs")
             .whereEqualTo("restaurantId", restaurantId)
-            .whereGreaterThan("calledAt", since)
             .addSnapshotListener { snapshot, exception ->
                 if (exception != null) {
                     error = "Could not load dashboard: ${exception.localizedMessage ?: "try again."}"
                 } else {
                     error = null
-                    logs = snapshot?.documents?.mapNotNull { it.toObject(ServiceLog::class.java) }.orEmpty()
+                    logs = snapshot?.documents?.mapNotNull { it.toObject(ServiceLog::class.java) }
+                        ?.filter { log -> log.calledAt?.let { it >= since } == true }.orEmpty()
                 }
             }
         onDispose { registration.remove() }
