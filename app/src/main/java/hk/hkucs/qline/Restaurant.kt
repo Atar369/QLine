@@ -16,6 +16,7 @@ data class Restaurant(
     val ratingCount: Int? = null,
     val priceLevel: Int? = null,
     val queueLines: List<String> = listOf(Queue.DEFAULT_LINE),
+    val photoPlaceId: String? = null,
     val photoMetadata: PhotoMetadata? = null
 )
 

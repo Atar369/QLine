@@ -274,6 +274,7 @@ fun NearbyRestaurantsMap(
                                     rating = place.rating,
                                     ratingCount = place.userRatingCount,
                                     priceLevel = place.priceLevel,
+                                    photoPlaceId = id,
                                     photoMetadata = place.photoMetadatas?.firstOrNull()
                                 )
                             }
@@ -542,6 +543,7 @@ fun NearbyRestaurantsMap(
                 ) {
                     GooglePlacePhoto(
                         metadata = restaurant.photoMetadata,
+                        placeId = restaurant.photoPlaceId,
                         modifier = Modifier.size(width = 88.dp, height = 100.dp),
                         emoji = restaurant.cuisine.photoEmoji(),
                         label = "No photo available"

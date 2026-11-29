@@ -440,6 +440,7 @@ private fun RestaurantDetails(restaurant: Restaurant, content: @Composable () ->
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         GooglePlacePhoto(
             metadata = restaurant.photoMetadata,
+            placeId = restaurant.photoPlaceId,
             modifier = Modifier.fillMaxWidth().height(190.dp),
             label = if (restaurant.id.startsWith("demo-")) "Demo restaurant" else "Restaurant photo"
         )
