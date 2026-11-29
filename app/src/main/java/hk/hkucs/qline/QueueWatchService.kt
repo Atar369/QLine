@@ -60,7 +60,7 @@ class QueueWatchService : Service() {
                     tickets.clear()
                     snapshot.documents.forEach { document ->
                         val ticket = document.toObject(Ticket::class.java) ?: return@forEach
-                        if (ticket.status in ACTIVE_TICKET_STATUSES) tickets[document.id] = ticket
+                        if (ticket.status in ACTIVE_TICKET_STATUSES && !ticket.isMissed()) tickets[document.id] = ticket
                     }
                     syncListeners()
                     refresh()

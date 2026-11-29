@@ -179,7 +179,10 @@ service cloud.firestore {
       let queue = getAfter(queuePath);
       return signedIn()
         && resource.data.userId == request.auth.uid
-        && resource.data.status in ['DONE', 'CANCELLED']
+        && (resource.data.status in ['DONE', 'CANCELLED']
+          || (resource.data.status == 'CALLED'
+            && resource.data.get('calledAt', null) != null
+            && request.time >= resource.data.calledAt + duration.value(10, 'm')))
         && request.resource.data.status == 'WAITING'
         && supportedQueueLine(line)
         && activePartner(restaurantId)

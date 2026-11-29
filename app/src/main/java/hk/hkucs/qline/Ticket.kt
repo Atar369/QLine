@@ -23,6 +23,12 @@ data class Ticket(
         "joinedAt" to (joinedAt ?: FieldValue.serverTimestamp())
     )
 
+    // A called ticket stays visible for the grace period; after that the guest must rejoin.
+    fun isMissed(nowMillis: Long = System.currentTimeMillis()): Boolean {
+        val called = calledAt?.toDate()?.time ?: return false
+        return status == CALLED && nowMillis >= called + CALLED_GRACE_MINUTES * 60_000L
+    }
+
     // Tickets reset daily: anything issued before the current business day began (6 AM Hong Kong time) is stale.
     fun isStale(nowMillis: Long = System.currentTimeMillis()): Boolean {
         val joined = joinedAt?.toDate()?.time ?: return false

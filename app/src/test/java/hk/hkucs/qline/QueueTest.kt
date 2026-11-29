@@ -6,6 +6,17 @@ import org.junit.Test
 
 class QueueTest {
     @Test
+    fun calledTicketIsMissedOnlyAfterGracePeriod() {
+        val calledAt = 1_000_000L
+        val ticket = Ticket(status = Ticket.CALLED, calledAt = com.google.firebase.Timestamp(java.util.Date(calledAt)))
+        val graceMillis = Ticket.CALLED_GRACE_MINUTES * 60_000L
+
+        assertEquals(false, ticket.isMissed(calledAt + graceMillis - 1))
+        assertEquals(true, ticket.isMissed(calledAt + graceMillis))
+        assertEquals(false, ticket.copy(status = Ticket.WAITING).isMissed(calledAt + graceMillis))
+    }
+
+    @Test
     fun newRestaurantQueueStartsOpen() {
         val queue = Queue.seed("Harbour Grill")
 
