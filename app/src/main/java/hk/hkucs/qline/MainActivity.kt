@@ -390,6 +390,8 @@ private fun QueueHome(email: String?, uid: String, auth: FirebaseAuth) {
     var selectedRestaurantId by remember(uid) { mutableStateOf<String?>(null) }
     var selectedCustomerRestaurant by remember(uid) { mutableStateOf<Restaurant?>(null) }
     var mapTouchActive by remember(uid) { mutableStateOf(false) }
+    var nearby by remember(uid) { mutableStateOf<List<Restaurant>>(emptyList()) }
+    var nearbyCenter by remember(uid) { mutableStateOf(com.google.android.gms.maps.model.LatLng(22.3, 114.17)) }
     val pageScrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
 
@@ -519,8 +521,12 @@ private fun QueueHome(email: String?, uid: String, auth: FirebaseAuth) {
                 NearbyRestaurantsMap(
                     partners = partners,
                     onRestaurantSelected = { selectedCustomerRestaurant = it },
-                    onMapTouchChanged = { mapTouchActive = it }
+                    onMapTouchChanged = { mapTouchActive = it },
+                    onNearbyChanged = { list, center -> nearby = list; nearbyCenter = center }
                 )
+                if (nearby.isNotEmpty()) {
+                    RecommendationPanel(nearby, nearbyCenter) { selectedCustomerRestaurant = it }
+                }
                 selectedCustomerRestaurant?.let { restaurant ->
                     RestaurantDetails(restaurant, uid) {
                         if (restaurant.isPartner) CustomerPanel(restaurant)
@@ -705,8 +711,18 @@ private fun CustomerPanel(restaurant: Restaurant) {
         }
 
         if (ticket != null) {
+            val isCalled = ticket.status == Ticket.CALLED || ticket.number == current
+            var startAhead by remember(ticket.number, restaurant.id) { mutableStateOf(ahead) }
+            if (ahead > startAhead) startAhead = ahead
             Card(colors = CardDefaults.cardColors(containerColor = Mint), shape = RoundedCornerShape(20.dp)) {
+                if (isCalled) ConfettiBurst()
                 Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PlaceInLineRing(
+                        progress = if (isCalled) 1f else queueProgress(startAhead, ahead),
+                        ahead = ahead,
+                        called = isCalled
+                    )
+                    Spacer(Modifier.size(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
                             if (ticket.status == Ticket.CALLED || ticket.number == current) "It’s your turn"

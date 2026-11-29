@@ -9,6 +9,7 @@ QLine is a restaurant queue app built with Kotlin, Jetpack Compose, Firebase, Go
 3. In Firebase Console, enable **Email/Password** and **Anonymous** sign-in, and create Firestore.
 4. In Google Cloud Console, enable **Maps SDK for Android** and **Places API (New)**. Create an Android-restricted API key for this app's application ID and signing certificate.
 5. Add `MAPS_API_KEY=your-key` to the root `local.properties` file. Do not commit the key; `local.properties` is ignored by Git.
+   Optionally add `GEMINI_API_KEY=your-key` (from Google AI Studio) to enable AI restaurant recommendations; without it the app falls back to a local ranking. The key is compiled into the APK, so use a restricted key for demos only.
 6. After selecting the correct Firebase project in the CLI, deploy Firestore rules and the report index with `firebase deploy --only firestore:rules,firestore:indexes` (new rules and the `serviceLogs` index are required for the features below).
 7. Add partner restaurant documents and staff memberships as described below, then run the `app` configuration.
 
@@ -48,6 +49,8 @@ When Maps configuration or live restaurant data is unavailable, the app displays
 
 ## Queue features
 
+- **AI recommendations:** the "Picked for you" card takes cuisine, distance, budget, a short-wait toggle and free text, then asks Gemini to rank nearby restaurants using distance, rating, price and live queue length (official partners). Falls back to a local ranking when no `GEMINI_API_KEY` is set or the request fails.
+- **Sound, haptics and animation:** the "near" and "called" alerts play a chime and vibration; the ticket card shows an animated progress ring and confetti when called.
 - **Party size and grace period:** customers choose a party size (1-10) when joining; staff see it for the next ticket. Called customers are asked to find the staff within 10 minutes. Staff simply call the next ticket; there is no no-show button.
 - **Notifications:** while a customer holds an active ticket a foreground service (`QueueWatchService`) keeps an ongoing "Your place in line" notification, reminds them when 10 places away, and alerts them when called. Android 13+ asks for notification permission. This works while the app process is alive; delivery after the system kills the app would need FCM and Cloud Functions.
 - **Walk-in cutoff:** the app reads the current time (Hong Kong) and stops new tickets 60 minutes before closing. Set `closingTime` ("HH:mm") and optionally `queueStopMinutesBeforeClose` on a `partnerRestaurants` document; otherwise Google Places opening hours are used, and with neither the queue is unrestricted. The demo partner closes at 23:00, so walk-ins stop at 10:00 pm. This is enforced in the client only.

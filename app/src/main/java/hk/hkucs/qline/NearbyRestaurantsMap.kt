@@ -100,7 +100,8 @@ private val DistanceOptionsMeters = listOf(1_000, 2_000, 4_000)
 fun NearbyRestaurantsMap(
     partners: Map<String, PartnerRestaurant>,
     onRestaurantSelected: (Restaurant) -> Unit,
-    onMapTouchChanged: (Boolean) -> Unit
+    onMapTouchChanged: (Boolean) -> Unit,
+    onNearbyChanged: (List<Restaurant>, LatLng) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val onMapTouchChangedState = rememberUpdatedState(onMapTouchChanged)
@@ -321,6 +322,8 @@ fun NearbyRestaurantsMap(
         sort = sort
     )
     val cuisineOptions = restaurants.map { it.foodCategory }.distinct().sortedBy { it.ordinal }
+    val onNearbyChangedState = rememberUpdatedState(onNearbyChanged)
+    LaunchedEffect(restaurants.toList(), mapCenter) { onNearbyChangedState.value(restaurants.toList(), mapCenter) }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
