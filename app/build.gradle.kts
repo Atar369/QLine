@@ -58,6 +58,7 @@ dependencies {
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
     implementation(libs.places)
+    implementation(libs.coil.compose)
     implementation(libs.play.services.location)
     implementation(libs.maps.compose)
 
