@@ -29,6 +29,8 @@ These are public demo credentials, not a production account. To enable them in a
 3. Create `staffMemberships/{demo-user-uid}` with `restaurantIds: ["demo-harbour-noodle"]`, using the new Authentication user's UID.
 4. Deploy the Firestore rules. The demo restaurant then appears to customers as an official partner; customers choose an independent A, B, or C queue line when taking a ticket. Staff can switch between those lines to call the next ticket, pause or open the queue, and reset it. The minutes-per-guest estimate is tuned automatically from how quickly staff call tickets. Queue and ticket changes are shared live with customer sessions.
 
+For an always-open demo, also create `partnerRestaurants/demo-always-open` (`name: "QLine Live Demo (Always Open)"`, `cuisine: "Queue demo"`, `address: "Demo restaurant · no opening-hour limits"`, `latitude: 22.3100`, `longitude: 114.1750`, `active: true`, no `closingTime`) and add `"demo-always-open"` to the demo user's `restaurantIds`. It has no opening-hour limits, so tickets can be taken and called at any time.
+
 Use a separate Firebase project for public demonstrations. Anyone with these credentials can operate the demo queue. Restaurant accounts cannot be registered in the app; QLine staff must create the Authentication account and grant its restaurant membership.
 
 ## Partner and staff provisioning
