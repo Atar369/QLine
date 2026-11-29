@@ -3,6 +3,7 @@ package hk.hkucs.qline
 import android.net.Uri
 import android.text.TextUtils
 import android.text.method.LinkMovementMethod
+import android.util.Log
 import android.widget.TextView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,6 +39,8 @@ import com.google.android.libraries.places.api.net.FetchResolvedPhotoUriRequest
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
+private const val PhotoLogTag = "QLinePlacePhoto"
+
 @Composable
 fun GooglePlacePhoto(
     metadata: PhotoMetadata?,
@@ -63,6 +66,7 @@ fun GooglePlacePhoto(
         if (photoMetadata == null) {
             val id = placeId ?: return@LaunchedEffect
             if (!Places.isInitialized()) {
+                Log.e(PhotoLogTag, "Places SDK is not initialized; cannot load photo for $id")
                 loading = false
                 failed = true
                 return@LaunchedEffect
@@ -71,15 +75,20 @@ fun GooglePlacePhoto(
                 FetchPlaceRequest.newInstance(id, listOf(Place.Field.PHOTO_METADATAS))
             ).awaitPhotoMetadata()
             photoMetadata = details.getOrElse {
+                Log.e(PhotoLogTag, "Place Details photo metadata request failed for $id", it)
                 loading = false
                 failed = true
                 return@LaunchedEffect
             }
             resolvedMetadata = photoMetadata
             loading = false
-            if (photoMetadata == null) return@LaunchedEffect
+            if (photoMetadata == null) {
+                Log.w(PhotoLogTag, "Place Details returned no photo metadata for $id")
+                return@LaunchedEffect
+            }
         }
         if (!Places.isInitialized()) {
+            Log.e(PhotoLogTag, "Places SDK is not initialized; cannot resolve photo URI")
             failed = true
             return@LaunchedEffect
         }
@@ -88,9 +97,17 @@ fun GooglePlacePhoto(
             FetchResolvedPhotoUriRequest.builder(photoMetadata).setMaxWidth(900).build()
         ).awaitUri()
         result.onSuccess { uri ->
-            if (uri == null) failed = true else photoUri = uri
+            if (uri == null) {
+                Log.w(PhotoLogTag, "Places returned an empty photo URI")
+                failed = true
+            } else {
+                photoUri = uri
+            }
         }
-            .onFailure { failed = true }
+            .onFailure {
+                Log.e(PhotoLogTag, "Places photo URI request failed", it)
+                failed = true
+            }
     }
 
     Box(modifier.clip(RoundedCornerShape(22.dp))) {
@@ -112,7 +129,10 @@ fun GooglePlacePhoto(
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
                 onSuccess = { imageLoaded = true },
-                onError = { failed = true }
+                onError = {
+                    Log.e(PhotoLogTag, "Coil failed to load the Places photo URI", it.result.throwable)
+                    failed = true
+                }
             )
             if (imageLoaded) {
                 val attribution = resolvedMetadata?.attributions.orEmpty()
