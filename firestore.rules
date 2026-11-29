@@ -4,6 +4,16 @@ service cloud.firestore {
     function signedIn() {
       return request.auth != null;
     }
+    
+// This rule allows anyone with your Firestore database reference to view, edit,
+// and delete all data in your Firestore database. It is useful for getting
+// started, but it is configured to expire after 30 days because it
+// leaves your app open to attackers. At that time, all client
+// requests to your Firestore database will be denied.
+//
+// Make sure to write security rules for your app before that time, or else
+// all client requests to your Firestore database will be denied until you Update
+// your rules
 
     function activePartner(restaurantId) {
       return exists(/databases/$(database)/documents/partnerRestaurants/$(restaurantId))
@@ -196,7 +206,10 @@ service cloud.firestore {
 
     match /tickets/{ticketId} {
       allow read: if signedIn()
-        && (resource.data.userId == request.auth.uid || staffFor(resource.data.queueId));
+      // A missing ticket has no resource.data, so allow the owner to observe "not found".
+        && (resource == null
+          ? ticketId.matches('.*_' + request.auth.uid)
+          : (resource.data.userId == request.auth.uid || staffFor(resource.data.queueId)));
       allow create: if validTicketCreate(ticketId);
       allow update: if (staffFor(resource.data.queueId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'calledAt'])
@@ -345,6 +358,7 @@ service cloud.firestore {
     function validReportFlag(flagId) {
       let d = request.resource.data;
       let report = get(/databases/$(database)/documents/queueReports/$(d.reportId));
+      let rateLimitPath = /databases/$(database)/documents/queueReportRateLimits/$(request.auth.uid)/restaurants/$(report.data.restaurantId);
       let moderationPath = /databases/$(database)/documents/userModeration/$(report.data.userId);
       return signedIn()
         && d.keys().hasOnly(['reportId', 'reportUserId', 'flaggerId', 'restaurantId', 'createdAt'])
@@ -354,6 +368,7 @@ service cloud.firestore {
         && d.reportUserId != request.auth.uid
         && d.restaurantId == report.data.restaurantId
         && d.createdAt == request.time
+        && exists(rateLimitPath)
         && getAfter(moderationPath).data.lastFlagId == flagId;
     }
 
