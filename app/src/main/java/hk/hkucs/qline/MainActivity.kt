@@ -91,23 +91,31 @@ private fun QLineApp() {
         onDispose { auth.removeAuthStateListener(listener) }
     }
 
+    // Hoisted so messages survive SignInScreen being disposed while the temporary post-signup session exists.
+    val authMessages = remember { AuthMessages() }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        if (user == null) SignInScreen(auth) else QueueHome(user!!.email, user!!.uid, auth)
+        if (user == null) SignInScreen(auth, authMessages) else QueueHome(user!!.email, user!!.uid, auth)
     }
 }
 
+private class AuthMessages {
+    var notice by mutableStateOf<String?>(null)
+    var error by mutableStateOf<String?>(null)
+    var unverified by mutableStateOf(false)
+}
+
 @Composable
-private fun SignInScreen(auth: FirebaseAuth) {
+private fun SignInScreen(auth: FirebaseAuth, messages: AuthMessages) {
     var email by remember { mutableStateOf("") }
     val passwordState = rememberTextFieldState()
     val confirmState = rememberTextFieldState()
     var showPassword by remember { mutableStateOf(false) }
-    var notice by remember { mutableStateOf<String?>(null) }
-    var unverified by remember { mutableStateOf(false) }
+    var notice by messages::notice
+    var unverified by messages::unverified
     var isSignUp by remember { mutableStateOf(false) }
     var isRestaurantSignIn by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by messages::error
 
     fun signIn(emailAddress: String, passwordValue: String, requireVerified: Boolean = false) {
         busy = true
