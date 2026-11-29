@@ -1,5 +1,6 @@
 package hk.hkucs.qline
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -51,6 +52,7 @@ fun RecommendationPanel(
     var request by remember { mutableStateOf(RecommendationRequest()) }
     var loading by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<RecommendationResult?>(null) }
+    var partners by remember { mutableStateOf<List<Recommendation>>(emptyList()) }
     val scope = rememberCoroutineScope()
     val cuisineOptions = restaurants.map { it.foodCategory }.distinct().sortedBy { it.ordinal }
 
@@ -114,7 +116,14 @@ fun RecommendationPanel(
                     loading = true
                     scope.launch {
                         val candidates = buildCandidates(restaurants, center)
-                        result = AiRecommender.recommend(BuildConfig.GEMINI_API_KEY, candidates, request)
+                        val outcome = AiRecommender.recommend(BuildConfig.GEMINI_API_KEY, candidates, request)
+                        result = outcome
+                        // Partners get their own labelled section, separate from the AI picks.
+                        partners = partnerPicks(
+                            candidates,
+                            request,
+                            excludeIds = outcome.items.map { it.restaurant.id }.toSet()
+                        )
                         loading = false
                     }
                 },
@@ -152,6 +161,46 @@ fun RecommendationPanel(
                         color = Color(0xFF79776F),
                         style = MaterialTheme.typography.labelSmall
                     )
+                    if (partners.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "QLine partners near you",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "Official queues with live tickets. Shown separately from the AI picks.",
+                            color = Color(0xFF79776F),
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                        partners.forEach { item ->
+                            Card(
+                                onClick = { onRestaurantSelected(item.restaurant) },
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF1DC)),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                                    Text(
+                                        "PARTNER · OFFICIAL QUEUE",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF8A4B00),
+                                        modifier = Modifier
+                                            .background(Color(0xFFFFD9A0), RoundedCornerShape(8.dp))
+                                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        item.restaurant.name,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF292C27)
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(item.reason, color = Color(0xFF292C27))
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
