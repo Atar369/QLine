@@ -124,6 +124,7 @@ class QueueWatchService : Service() {
         )
         due.forEach { alert ->
             prefs.edit().putBoolean("$ticketKey:${if (alert == QueueAlert.NEAR) "near" else "called"}", true).apply()
+            QueueFeedback.play(this, alert)
             if (!canNotify(this)) return@forEach
             val (title, text) = when (alert) {
                 QueueAlert.NEAR -> if (ahead == 0) {
