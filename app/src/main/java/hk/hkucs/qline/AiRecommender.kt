@@ -70,7 +70,7 @@ internal fun localRecommendations(
             reasons += "matches your ${restaurant.foodCategory.label.lowercase()} craving"
         }
         restaurant.rating?.let {
-            score += it - 3.5
+            score += it - 2.5
             reasons += "rated $it"
         }
         score += 1.5 * (1 - candidate.distanceMeters.toDouble() / request.maxDistanceMeters.coerceAtLeast(1))
