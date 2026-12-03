@@ -400,6 +400,7 @@ private fun QueueHome(email: String?, uid: String, auth: FirebaseAuth) {
     var nearbyCenter by remember(uid) { mutableStateOf(com.google.android.gms.maps.model.LatLng(22.3, 114.17)) }
     val pageScrollState = rememberScrollState()
     var detailsTop by remember(uid) { mutableStateOf(0) }
+    var showSettings by remember(uid) { mutableStateOf(false) }
 
     // Land on the top of the restaurant page (photo + name), not on its report form.
     LaunchedEffect(selectedCustomerRestaurant?.id) {
@@ -479,6 +480,10 @@ private fun QueueHome(email: String?, uid: String, auth: FirebaseAuth) {
                     textAlign = androidx.compose.ui.text.style.TextAlign.End
                 )
                 Spacer(Modifier.size(8.dp))
+                OutlinedButton(onClick = { showSettings = !showSettings }, contentPadding = ButtonDefaults.ContentPadding) {
+                    Text(if (showSettings) "Back" else "Settings", style = MaterialTheme.typography.labelMedium)
+                }
+                Spacer(Modifier.size(6.dp))
                 OutlinedButton(onClick = { auth.signOut() }, contentPadding = ButtonDefaults.ContentPadding) {
                     Text("Sign out", style = MaterialTheme.typography.labelMedium)
                 }
@@ -491,6 +496,10 @@ private fun QueueHome(email: String?, uid: String, auth: FirebaseAuth) {
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
+            if (showSettings) {
+                SettingsPage(email, isStaff = membership != null) { auth.signOut() }
+                return@Column
+            }
             if (!membershipLoaded && membershipError == null) {
                 CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
             } else if (membershipError != null) {
@@ -618,6 +627,13 @@ private fun RestaurantDetails(
                 }
                 Text(restaurant.foodCategory.displayLabel, color = Muted)
                 Text(restaurant.address, color = Muted)
+                restaurant.rating?.let { rating ->
+                    Text(
+                        "★ ${"%.1f".format(rating)} Google rating · ${restaurant.ratingCount ?: 0} reviews",
+                        color = Ink,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
                 Text(
                     if (restaurant.isPartner) "Official QLine partner" else "Community queue reports only",
                     color = Teal,

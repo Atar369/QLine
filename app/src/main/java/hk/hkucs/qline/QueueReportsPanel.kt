@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -53,8 +54,8 @@ import java.util.UUID
 private const val MAX_LOCATION_AGE_MILLIS = 2 * 60 * 1000L
 
 // Report caps. Keep these in sync with the limits in firestore.rules (validTotalsWrite).
-private const val MAX_REPORTS_PER_DAY = 10L
-private const val MAX_REPORTS_PER_WEEK = 30L
+internal const val MAX_REPORTS_PER_DAY = 10L
+internal const val MAX_REPORTS_PER_WEEK = 30L
 private const val HK_UTC_OFFSET_MILLIS = 8 * 60 * 60 * 1000L
 private const val DAY_MILLIS = 24 * 60 * 60 * 1000L
 
@@ -65,6 +66,7 @@ private class QueueReportLimitException(val period: String) : Exception()
 @Composable
 fun QueueReportsPanel(restaurant: Restaurant) {
     val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val reports = remember(restaurant.id) {
         mutableStateListOf<QueueReport>().apply {
             addAll(DemoData.reportsFor(restaurant.id))
@@ -123,7 +125,9 @@ fun QueueReportsPanel(restaurant: Restaurant) {
         }
     }
 
-    fun shareReport(uid: String, isQueueReset: Boolean) {
+    fun saveReport(report: QueueReport) {
+        val uid = report.userId
+        val isQueueReset = report.isQueueReset
         val reportId = UUID.randomUUID().toString()
         val firestore = FirebaseFirestore.getInstance()
         val reportRef = firestore.collection("queueReports").document(reportId)
@@ -135,15 +139,6 @@ fun QueueReportsPanel(restaurant: Restaurant) {
             .document(uid)
             .collection("totals")
             .document("current")
-        val report = QueueReport(
-            restaurantId = restaurant.id,
-            userId = uid,
-            queueLine = queueLine.trim().uppercase(Locale.ROOT),
-            currentTicketNumber = currentTicketNumber.toLongOrNull(),
-            ticketNumber = ticketNumber.toLongOrNull(),
-            isQueueReset = isQueueReset,
-            partySize = partySize.trim().takeIf(String::isNotEmpty)
-        )
         val verifiedReport = reportToVerify(liveReports.toList(), report, System.currentTimeMillis())
         val verdictRef = verifiedReport?.let { firestore.collection("reportVerdicts").document(it.id) }
 
@@ -220,6 +215,27 @@ fun QueueReportsPanel(restaurant: Restaurant) {
         }
     }
 
+    fun shareReport(uid: String, isQueueReset: Boolean) {
+        val draft = QueueReport(
+            restaurantId = restaurant.id,
+            userId = uid,
+            queueLine = queueLine.trim().uppercase(Locale.ROOT),
+            currentTicketNumber = currentTicketNumber.toLongOrNull(),
+            ticketNumber = ticketNumber.toLongOrNull(),
+            isQueueReset = isQueueReset,
+            partySize = partySize.trim().takeIf(String::isNotEmpty)
+        )
+        scope.launch {
+            val verdict = ReportAnomalyChecker.check(BuildConfig.GEMINI_API_KEY, liveReports.toList(), draft)
+            if (verdict.suspicious) {
+                uploadBusy = false
+                message = "This report looks unusual and was not shared. ${verdict.reason.orEmpty()} " +
+                    "Check the numbers and try again."
+            } else {
+                saveReport(draft)
+            }
+        }
+    }
     fun verifyLocationAndShare(isQueueReset: Boolean) {
         val hasFineLocation = ContextCompat.checkSelfPermission(
             context,
