@@ -6,8 +6,6 @@ import android.location.Location
 import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -85,7 +83,6 @@ fun QueueReportsPanel(restaurant: Restaurant) {
     var reportClockMillis by remember(restaurant.id) {
         mutableLongStateOf(System.currentTimeMillis())
     }
-    val reportHeaderRequester = remember(restaurant.id) { BringIntoViewRequester() }
     val locationClient = remember(context) {
         LocationServices.getFusedLocationProviderClient(context)
     }
@@ -116,10 +113,6 @@ fun QueueReportsPanel(restaurant: Restaurant) {
         )
     } else {
         false
-    }
-
-    LaunchedEffect(restaurant.id) {
-        reportHeaderRequester.bringIntoView()
     }
 
     LaunchedEffect(restaurant.id) {
@@ -429,7 +422,7 @@ fun QueueReportsPanel(restaurant: Restaurant) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Column(
-            Modifier.fillMaxWidth().bringIntoViewRequester(reportHeaderRequester),
+            Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(

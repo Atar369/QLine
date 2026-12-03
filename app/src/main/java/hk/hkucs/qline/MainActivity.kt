@@ -5,6 +5,9 @@ import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -60,7 +63,6 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.android.libraries.places.api.Places
 import hk.hkucs.qline.ui.theme.QLineTheme
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 private val db: FirebaseFirestore get() = FirebaseFirestore.getInstance()
 
@@ -110,6 +112,7 @@ private fun SignInScreen(auth: FirebaseAuth, messages: AuthMessages) {
     val passwordState = rememberTextFieldState()
     val confirmState = rememberTextFieldState()
     var showPassword by remember { mutableStateOf(false) }
+    var showConfirm by remember { mutableStateOf(false) }
     var notice by messages::notice
     var unverified by messages::unverified
     var isSignUp by remember { mutableStateOf(false) }
@@ -144,7 +147,7 @@ private fun SignInScreen(auth: FirebaseAuth, messages: AuthMessages) {
 
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-            .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
+            .statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
         verticalArrangement = Arrangement.Center
     ) {
         BrandMark()
@@ -203,7 +206,10 @@ private fun SignInScreen(auth: FirebaseAuth, messages: AuthMessages) {
             OutlinedSecureTextField(
                 state = confirmState,
                 modifier = Modifier.fillMaxWidth(), label = { Text("Confirm password") },
-                textObfuscationMode = if (showPassword) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
+                textObfuscationMode = if (showConfirm) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
+                trailingIcon = {
+                    TextButton(onClick = { showConfirm = !showConfirm }) { Text(if (showConfirm) "Hide" else "Show") }
+                },
                 shape = RoundedCornerShape(16.dp)
             )
         }
@@ -393,7 +399,15 @@ private fun QueueHome(email: String?, uid: String, auth: FirebaseAuth) {
     var nearby by remember(uid) { mutableStateOf<List<Restaurant>>(emptyList()) }
     var nearbyCenter by remember(uid) { mutableStateOf(com.google.android.gms.maps.model.LatLng(22.3, 114.17)) }
     val pageScrollState = rememberScrollState()
-    val scope = rememberCoroutineScope()
+    var detailsTop by remember(uid) { mutableStateOf(0) }
+
+    // Land on the top of the restaurant page (photo + name), not on its report form.
+    LaunchedEffect(selectedCustomerRestaurant?.id) {
+        if (selectedCustomerRestaurant != null) {
+            delay(200)
+            pageScrollState.animateScrollTo(detailsTop.coerceAtMost(pageScrollState.maxValue))
+        }
+    }
 
     DisposableEffect(uid) {
         val registration = db.collection("staffMemberships").document(uid)
@@ -450,7 +464,7 @@ private fun QueueHome(email: String?, uid: String, auth: FirebaseAuth) {
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 BrandMark()
@@ -512,10 +526,6 @@ private fun QueueHome(email: String?, uid: String, auth: FirebaseAuth) {
                     selectedCustomerRestaurant = partners[saved.id]?.asRestaurant(saved.id)?.copy(
                         requiresOnSiteReport = saved.requiresOnSiteReport
                     ) ?: saved
-                    scope.launch {
-                        delay(200)
-                        pageScrollState.animateScrollTo(pageScrollState.maxValue)
-                    }
                 }
                 partnerError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 NearbyRestaurantsMap(
@@ -528,7 +538,10 @@ private fun QueueHome(email: String?, uid: String, auth: FirebaseAuth) {
                     RecommendationPanel(nearby, nearbyCenter) { selectedCustomerRestaurant = it }
                 }
                 selectedCustomerRestaurant?.let { restaurant ->
-                    RestaurantDetails(restaurant, uid) {
+                    RestaurantDetails(
+                        restaurant, uid,
+                        Modifier.onGloballyPositioned { detailsTop = it.positionInParent().y.toInt() }
+                    ) {
                         if (restaurant.isPartner) CustomerPanel(restaurant)
                         QueueReportsPanel(restaurant)
                     }
@@ -579,8 +592,13 @@ private fun CustomerWelcome() {
 }
 
 @Composable
-private fun RestaurantDetails(restaurant: Restaurant, uid: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+private fun RestaurantDetails(
+    restaurant: Restaurant,
+    uid: String,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         GooglePlacePhoto(
             metadata = restaurant.photoMetadata,
             placeId = restaurant.photoPlaceId,
@@ -702,6 +720,14 @@ private fun CustomerPanel(restaurant: Restaurant) {
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(restaurant.foodCategory.displayLabel, color = Color(0xFFB7C7D8))
+                if (availability.status == QueueAvailabilityStatus.CLOSED) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        availability.opensAt?.let { "Queue opens at ${formatClock(it)}" } ?: "Queue closed for now",
+                        color = Color(0xFFFFB199),
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
                 Spacer(Modifier.height(22.dp))
                 Text("NOW SERVING", color = Color(0xFFB7C7D8), style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(3.dp))

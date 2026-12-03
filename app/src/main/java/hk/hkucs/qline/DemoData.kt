@@ -65,8 +65,8 @@ object DemoData {
             name = "Harbour Noodle Demo",
             cuisine = "Noodles",
             address = "Demo restaurant · Central, Hong Kong",
-            latitude = 22.3000,
-            longitude = 114.1650,
+            latitude = 22.2975,
+            longitude = 114.1725,
             isPartner = true,
             queueLines = Queue.SUPPORTED_LINES,
             closingTime = PARTNER_DEMO_CLOSING_TIME
