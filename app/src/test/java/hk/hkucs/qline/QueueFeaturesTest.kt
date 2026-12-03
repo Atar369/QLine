@@ -5,6 +5,7 @@ import java.time.ZonedDateTime
 import java.util.Date
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -79,9 +80,9 @@ class QueueFeaturesTest {
     @Test
     fun accuracyAndRewardsNeedEnoughCheckedReports() {
         assertFalse(ReporterAccuracy(2, 2).isEstablished)
-        assertTrue(ReportRewards.unlocked(ReporterAccuracy(9, 9)).isEmpty())
-        assertEquals(1, ReportRewards.unlocked(ReporterAccuracy(10, 12)).size)
-        assertTrue(ReportRewards.unlocked(ReporterAccuracy(10, 20)).isEmpty())
+        assertNull(ReportRewards.unlocked(ReporterAccuracy(9, 9), 9))
+        assertNotNull(ReportRewards.unlocked(ReporterAccuracy(10, 12), 10))
+        assertNull(ReportRewards.unlocked(ReporterAccuracy(10, 20), 10))
     }
 
     @Test

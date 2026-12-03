@@ -99,7 +99,7 @@ internal fun partnerPicks(
     
 object AiRecommender {
     // Tried in order; the first that answers wins (models get retired or hit demand spikes).
-    private val MODELS = listOf("gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.1-flash-lite")
+    internal val MODELS = listOf("gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.1-flash-lite")
 
     suspend fun recommend(
         apiKey: String,
