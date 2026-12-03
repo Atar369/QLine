@@ -25,7 +25,7 @@ The login screen includes a restaurant-console sign-in and a demo shortcut:
 These are public demo credentials, not a production account. To enable them in a demo Firebase project:
 
 1. Enable Email/Password sign-in in Firebase Authentication and create the demo user above.
-2. In Firestore, create `partnerRestaurants/demo-harbour-noodle` with `name: "Harbour Noodle Demo"`, `cuisine: "Noodles"`, `address: "Demo restaurant · Central, Hong Kong"`, `latitude: 22.3000`, `longitude: 114.1650`, `active: true`, and `queueLines: ["A", "B", "C"]`.
+2. In Firestore, create `partnerRestaurants/demo-harbour-noodle` with `name: "Harbour Noodle Demo"`, `cuisine: "Noodles"`, `address: "Demo restaurant · Central, Hong Kong"`, `latitude: 22.2975`, `longitude: 114.1725`, `active: true`, and `queueLines: ["A", "B", "C"]`.
 3. Create `staffMemberships/{demo-user-uid}` with `restaurantIds: ["demo-harbour-noodle"]`, using the new Authentication user's UID.
 4. Deploy the Firestore rules. The demo restaurant then appears to customers as an official partner; customers choose an independent A, B, or C queue line when taking a ticket. Staff can switch between those lines to call the next ticket, pause or open the queue, and reset it. The minutes-per-guest estimate is tuned automatically from how quickly staff call tickets. Queue and ticket changes are shared live with customer sessions.
 
