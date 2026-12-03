@@ -403,9 +403,14 @@ private fun QueueHome(email: String?, uid: String, auth: FirebaseAuth) {
     var showSettings by remember(uid) { mutableStateOf(false) }
 
     // Land on the top of the restaurant page (photo + name), not on its report form.
-    LaunchedEffect(selectedCustomerRestaurant?.id) {
-        if (selectedCustomerRestaurant != null) {
-            delay(200)
+    var scrollRequest by remember(uid) { mutableStateOf(0) }
+    fun selectRestaurant(restaurant: Restaurant) {
+        selectedCustomerRestaurant = restaurant
+        scrollRequest++
+    }
+    LaunchedEffect(scrollRequest) {
+        if (scrollRequest > 0) {
+            delay(350)
             pageScrollState.animateScrollTo(detailsTop.coerceAtMost(pageScrollState.maxValue))
         }
     }
@@ -539,12 +544,12 @@ private fun QueueHome(email: String?, uid: String, auth: FirebaseAuth) {
                 partnerError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 NearbyRestaurantsMap(
                     partners = partners,
-                    onRestaurantSelected = { selectedCustomerRestaurant = it },
+                    onRestaurantSelected = { selectRestaurant(it) },
                     onMapTouchChanged = { mapTouchActive = it },
                     onNearbyChanged = { list, center -> nearby = list; nearbyCenter = center }
                 )
                 if (nearby.isNotEmpty()) {
-                    RecommendationPanel(nearby, nearbyCenter) { selectedCustomerRestaurant = it }
+                    RecommendationPanel(nearby, nearbyCenter) { selectRestaurant(it) }
                 }
                 selectedCustomerRestaurant?.let { restaurant ->
                     RestaurantDetails(
