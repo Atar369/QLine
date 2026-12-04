@@ -44,7 +44,6 @@ data class Ticket(
         const val MIN_PARTY_SIZE = 1L
         const val MAX_PARTY_SIZE = 10L
         const val MAX_TICKET_NUMBER = 999L
-        const val SEAT_HOLD_MINUTES = 10L
         const val CALLED_GRACE_MINUTES = 30L
     }
 }

@@ -138,7 +138,7 @@ fun flagReport(report: QueueReport, flaggerId: String, callback: (String) -> Uni
 }
 
 @Composable
-fun ReporterScoreCard(uid: String) {
+fun ReporterScoreCard(uid: String, detailed: Boolean = false) {
     val record = rememberReporterRecord(uid) ?: ReporterRecord(ReporterAccuracy(0, 0), 0)
     val accuracy = record.accuracy
     val unlocked = ReportRewards.unlocked(accuracy, record.rewardableThisMonth)
@@ -157,12 +157,14 @@ fun ReporterScoreCard(uid: String) {
             }
             if (flagCount > 0 && moderation?.isSuspended() != true) {
                 Text(
-                    "Warning: $flagCount of $FLAGS_BEFORE_SUSPENSION customers have flagged your reports as fake. " +
-                        "At $FLAGS_BEFORE_SUSPENSION you can't report for $SUSPENSION_DAYS days. Flags don't expire; " +
-                        "only report real queue numbers.",
+                    "Warning: $flagCount of $FLAGS_BEFORE_SUSPENSION flags. See Settings > Report rules.",
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall
                 )
+            }
+            if (!detailed) {
+                Text("Coupons and rules: Settings.", style = MaterialTheme.typography.bodySmall)
+                return@Column
             }
             if ((moderation?.strikes ?: 0L) > 0L) {
                 Text("Past suspensions: ${moderation?.strikes}", style = MaterialTheme.typography.bodySmall)
@@ -180,12 +182,6 @@ fun ReporterScoreCard(uid: String) {
                     style = MaterialTheme.typography.bodySmall
                 )
             }
-            unlocked?.let {
-                Text(
-                    "🎟 ${it.title}: ${ReportRewards.couponCode(uid, it)}",
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
             next?.let {
                 Text(
                     "Next reward: ${it.title} at ${it.requiredVerified} confirmed reports this month " +
@@ -193,6 +189,9 @@ fun ReporterScoreCard(uid: String) {
                         "Rewards reset monthly; max HK$20 per month.",
                     style = MaterialTheme.typography.bodySmall
                 )
+            }
+            if (unlocked == null) {
+                Text("No coupon unlocked yet this month.", style = MaterialTheme.typography.bodySmall)
             }
         }
     }
