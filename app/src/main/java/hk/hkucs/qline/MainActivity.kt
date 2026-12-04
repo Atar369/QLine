@@ -538,9 +538,10 @@ private fun QueueHome(email: String?, uid: String, auth: FirebaseAuth) {
                 SavedRestaurantsPanel(uid) { saved ->
                     // Saved snapshots can predate partner status, so prefer live partner data.
                     selectRestaurant(
-                        partners[saved.id]?.asRestaurant(saved.id)?.copy(
-                            requiresOnSiteReport = saved.requiresOnSiteReport
-                        ) ?: saved
+                        DemoData.restaurants.firstOrNull { it.id == saved.id }
+                            ?: partners[saved.id]?.asRestaurant(saved.id)?.copy(
+                                requiresOnSiteReport = saved.requiresOnSiteReport
+                            ) ?: saved
                     )
                 }
                 partnerError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
