@@ -502,7 +502,7 @@ private fun QueueHome(email: String?, uid: String, auth: FirebaseAuth) {
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             if (showSettings) {
-                SettingsPage(email, isStaff = membership != null) { auth.signOut() }
+                SettingsPage(uid, email, auth, isStaff = membership != null) { auth.signOut() }
                 return@Column
             }
             if (!membershipLoaded && membershipError == null) {
@@ -537,9 +537,11 @@ private fun QueueHome(email: String?, uid: String, auth: FirebaseAuth) {
                 QueueNotificationsEffect(uid)
                 SavedRestaurantsPanel(uid) { saved ->
                     // Saved snapshots can predate partner status, so prefer live partner data.
-                    selectedCustomerRestaurant = partners[saved.id]?.asRestaurant(saved.id)?.copy(
-                        requiresOnSiteReport = saved.requiresOnSiteReport
-                    ) ?: saved
+                    selectRestaurant(
+                        partners[saved.id]?.asRestaurant(saved.id)?.copy(
+                            requiresOnSiteReport = saved.requiresOnSiteReport
+                        ) ?: saved
+                    )
                 }
                 partnerError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 NearbyRestaurantsMap(
@@ -809,10 +811,9 @@ private fun CustomerPanel(restaurant: Restaurant) {
                         }
                         Text(
                             if (called) {
-                                "Please arrive within ${Ticket.SEAT_HOLD_MINUTES} minutes to keep your seat" +
+                                "You can still take your seat within ${Ticket.CALLED_GRACE_MINUTES} minutes of the call" +
                                     (minutesSinceCall?.let { " (called $it min ago)." } ?: ".") +
-                                    " You can still be seated until ${Ticket.CALLED_GRACE_MINUTES} minutes after the call; " +
-                                    "after that you must rejoin the queue."
+                                    " After that you must rejoin the queue."
                             } else {
                                 "$ahead ${if (ahead == 1) "person" else "people"} ahead · about $eta min · " +
                                     "party of ${ticket.partySize}"

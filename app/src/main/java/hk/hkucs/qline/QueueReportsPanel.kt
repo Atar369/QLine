@@ -552,9 +552,7 @@ fun QueueReportsPanel(restaurant: Restaurant) {
         }
         Text(
             if (restaurant.requiresOnSiteReport) {
-                "Reports require location within 250 m. Share the same queue-line label as other customers. " +
-                    "One report per restaurant every 15 minutes, up to $MAX_REPORTS_PER_DAY a day and " +
-                    "$MAX_REPORTS_PER_WEEK a week."
+                "Report rules, marks and rewards are explained in Settings > Report rules."
             } else {
                 "No location check for this demo restaurant. Wait estimates need two recent reports on the same queue line."
             },
