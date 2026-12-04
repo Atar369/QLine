@@ -10,7 +10,10 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -35,6 +38,7 @@ private fun SettingsSection(title: String, lines: List<String>, highlight: Boole
 /** Settings and rules page for both customers and restaurant staff. Values come from the real constants. */
 @Composable
 fun SettingsPage(email: String?, isStaff: Boolean, onSignOut: () -> Unit) {
+    val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Settings & rules", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         SettingsSection(
@@ -104,6 +108,27 @@ fun SettingsPage(email: String?, isStaff: Boolean, onSignOut: () -> Unit) {
             "About ratings",
             listOf("Star ratings come from Google Places. QLine does not collect its own ratings.")
         )
+        SettingsSection(
+            "Restaurant partnership",
+            listOf(
+                "Partners are onboarded by the QLine team, not self-registered.",
+                "Email us your restaurant name, address, opening hours, the party-size lines you want " +
+                    "(A/B/C), average minutes per party and a staff contact email. We create your staff account."
+            )
+        )
+        OutlinedButton(
+            onClick = {
+                val body = "Restaurant name:\nAddress:\nOpening hours:\nParty-size lines (A/B/C ranges):\n" +
+                    "Average minutes per party:\nStaff contact email:\n"
+                val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")).apply {
+                    putExtra(Intent.EXTRA_EMAIL, arrayOf("qline@example.com"))
+                    putExtra(Intent.EXTRA_SUBJECT, "QLine partnership request")
+                    putExtra(Intent.EXTRA_TEXT, body)
+                }
+                runCatching { context.startActivity(intent) }
+            },
+            Modifier.fillMaxWidth()
+        ) { Text("Become a partner (email us)") }
         OutlinedButton(onClick = onSignOut, Modifier.fillMaxWidth()) { Text("Sign out") }
     }
 }
